@@ -1,5 +1,6 @@
 ﻿#include "Board.h"
 #include "StoneBlock.h"
+#include "PestBlock.h"
 #include <vector>
 #include <cstdlib>
 #include <iostream>
@@ -35,6 +36,7 @@ void Board::showBoard() const {
 //[돌 변경]돌이 버티면 작물만 수확, 다 깨지면 원래처럼 줄 삭제.
 int Board::checkFullLine() {
     int lines = 0;
+    pestLines = 0;
     for (int y = height - 2; y >= 0; y--) {
         bool full = true;
         for (int x = 1; x < width - 1; x++)
@@ -43,14 +45,16 @@ int Board::checkFullLine() {
 
         lines++;
         bool stoneSurvived = false;
+        bool hasPest = false;
         for (int x = 1; x < width - 1; x++) {
             if (!stuck[y][x]) continue;
+            if (stuck[y][x]->cellValue() == 2)hasPest = true;
             if (stuck[y][x]->LineCompleted()) {   // 깨짐
                 stuck[y][x].reset();
                 total_block[y][x] = 0;
             }
             else stoneSurvived = true;              // 금만 감
-        }
+        }if (hasPest)pestLines++;
 
         if (stoneSurvived) {
             // [수정] 작물을 수확한 칸에는 위 블록들이 내려온다. 돌이 있는 열만 그대로
@@ -74,6 +78,7 @@ void Board::setCell(int x, int y, int value) {
     if (x > 0 && x < width - 1 && y >= 0 && y < height - 1 && ((value >= 0 && value <= 3) || value == 'c')) {
        
         if (value == 3)stuck[y][x] = make_unique<StoneBlock>(x, y);//[돌 추가] 
+        else if (value == 2)stuck[y][x] = std::make_unique<PestBlock>(x, y);
         else stuck[y][x].reset();
         total_block[y][x] = (char)value;
     }
@@ -160,9 +165,12 @@ void Board::shiftColumnDown(int row, int x) {   // [수정] 한 열만 내리는
     for (int r = row - 1; r >= 0; r--)
         if (stuck[r][x]) { stoneRow = r; break; }
 
-    for (int r = row; r > stoneRow + 1; r--)   // 돌 아래 칸들만 한 칸씩 내린다
+    for (int r = row; r > stoneRow + 1; r--) {   // 돌 아래 칸들만 한 칸씩 내린다
         total_block[r][x] = total_block[r - 1][x];
-    total_block[stoneRow + 1][x] = 0;          // 돌 바로 아래(돌이 없으면 맨 윗줄)는 빈칸
+        stuck[r][x] = std::move(stuck[r - 1][x]);//해충
+    }
+    total_block[stoneRow + 1][x] = 0;  // 돌 바로 아래(돌이 없으면 맨 윗줄)는 빈칸
+    stuck[stoneRow + 1][x].reset();
 }
 
 void Board::shiftDownFrom(int row) {
@@ -194,6 +202,49 @@ const Block* Board::stuckBlock(int x, int y) const {
     if (x < 0 || x >= width || y < 0 || y >= height) return nullptr;
     return stuck[y][x].get();
 }
+
+//[해충 추가]
+bool Board::spawnPest() {//해충 랜덤생성
+    vector<pair<int, int>> crops;
+    for (int y = 0; y < height - 1; y++)
+        for (int x = 1; x < width - 1; x++)
+            if (total_block[y][x] == 'c' && !stuck[y][x])crops.push_back({ x,y });
+    if (crops.empty())return false;
+
+    int k = rand() % (int)crops.size();
+    int x = crops[k].first;
+    int y = crops[k].second;
+    stuck[y][x] = std::make_unique<PestBlock>(x, y);
+    total_block[y][x] = stuck[y][x]->cellValue();
+    return true;
+}
+
+int Board::spreadPsets() {
+    vector<pair<int, int>> spreaders;
+    for (int y = 0; y < height - 1; y++)
+        for (int x = 1; x < width - 1; x++)
+            if (stuck[y][x] && stuck[y][x]->TurnPassed())
+                spreaders.push_back({ x,y });
+
+    const int dx[4] = { 1,-1,0,0 };
+    const int dy[4] = { 0,0,1,-1 };
+    int spread = 0;
+    for (auto& p : spreaders) {
+        vector<pair<int, int>> targets;
+        for (int d = 0; d < 4; d++) {
+            int nx = p.first + dx[d], ny = p.second + dy[d];
+            if (nx < 1 || nx >= width - 1 || ny < 0 || ny >= height - 1)continue;
+            if (total_block[ny][nx] == 'c' && !stuck[ny][nx])targets.push_back({ nx,ny });
+        }if (targets.empty())continue;
+
+        auto t = targets[rand() % (int)targets.size()];
+        stuck[t.second][t.first] = std::make_unique<PestBlock>(t.first, t.second);
+        total_block[t.second][t.first] = 2;
+        spread++;
+    }
+    return spread;
+}
+
 
 //bool Board::canPlaceBlock(const char shape[4][4], int x, int y) const {
 //    for (int i = 0; i < 4; i++)

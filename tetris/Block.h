@@ -47,6 +47,10 @@ public:
 
     virtual bool LineCompleted() { return true; } //[추가] 돌
 
+    virtual bool TurnPassed() { return false; };//[해충 추가]
+
+    virtual int getShape() const{return -1;};//request
+
 protected:
     Block(const Rotations& rotations, char value);
 

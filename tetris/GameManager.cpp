@@ -1,4 +1,4 @@
-﻿#define WIN32_LEAN_AND_MAEN
+﻿#define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 
@@ -78,7 +78,14 @@ bool GameManager::landBlock()
 	// 클리어한 line 확인 (착지한 뒤에만 검사해야 떨어지는 블록이 지워지지 않음)
 	int cleared = board.checkFullLine();
 	lines += cleared;
-	score += cleared * 100;   // [수정] 점수 (원하는 규칙으로 바꾸기)
+	// [해충 추가] 해충이 있던 줄은 작물을 먹혀서 점수 없음 (줄 수는 스테이지 클리어에 그대로 셈)
+	score += (cleared - board.pestLineCleared()) * 100;
+
+	// [해충 추가] 1) 남아 있는 해충은 일정 턴마다 옆 작물로 번진다
+	board.spreadPsets();
+	// [해충 추가] 2) 단계별 확률로 쌓인 작물 한 칸이 해충으로 변한다 (1단계 10%, 2단계 15%, 3단계 20%, 4단계 25%)
+	if (rand() % 100 < 10 + 5 * level)
+		board.spawnPest();
 
 	if (stage_data[level].getClear_line() <= lines)	//클리어 스테이지
 	{

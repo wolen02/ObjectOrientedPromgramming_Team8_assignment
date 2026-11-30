@@ -144,6 +144,7 @@
     <ClCompile Include="CropBlock.cpp" />
     <ClCompile Include="GameManager.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="PestBlock.cpp" />
     <ClCompile Include="Stage.cpp" />
     <ClCompile Include="StoneBlock.cpp" />
   </ItemGroup>
@@ -152,6 +153,7 @@
     <ClInclude Include="Board.h" />
     <ClInclude Include="CropBlock.h" />
     <ClInclude Include="GameManager.h" />
+    <ClInclude Include="PestBlock.h" />
     <ClInclude Include="Stage.h" />
     <ClInclude Include="StoneBlock.h" />
   </ItemGroup>

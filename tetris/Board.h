@@ -12,6 +12,7 @@ private:
     unique_ptr<Block> stuck[height][width];//돌의 내구도를 기억하기 위함
     void shiftColumnDown(int row, int x);   // [수정] x 열만 row 위 칸들을 한 칸 내린다 (돌 위는 안 내려감)
     void shiftDownFrom(int row);
+    int pestLines = 0;
 public:
     Board();
     void initBoard();  // 보드를 처음 상태로 만들어
@@ -32,6 +33,12 @@ public:
     //[돌 추가]
     int spawnStones(int count);
     const Block* stuckBlock(int x, int y)const;
+
+    //[해충 추가]
+    bool spawnPest();
+    int pestLineCleared() const { return pestLines; };
+    int spreadPsets();
+
 };
 
 
