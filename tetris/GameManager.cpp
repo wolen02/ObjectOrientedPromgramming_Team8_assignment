@@ -74,7 +74,9 @@ bool GameManager::landBlock()
 	// 화면 위에 걸친 채로 멈췄으면 게임오버
 	if (curBlock->isAboveTop())
 		return true;
-
+	//[추가] 이전 상태 저장
+	int oldLevel = level;
+	int oldHarvest = lines / 5;
 	// 클리어한 line 확인 (착지한 뒤에만 검사해야 떨어지는 블록이 지워지지 않음)
 	int cleared = board.checkFullLine();
 	lines += cleared;
@@ -84,11 +86,32 @@ bool GameManager::landBlock()
 	{
 		if (level < (int)size(stage_data) - 1) {   // [수정] stage_data[4] 넘어가지 않게
 			level++;
-			board.spawnStones(2 + level);   // [수정] 새 단계 돌. 돌 개수는 임시로 2 + 단계
+			// [추가] 이전 장애물 제거
+			board.clearObstacles();
+
+			// [추가] 스테이지별 장애물 생성
+			if (level % 2 == 0)
+				board.spawnStones(2 + level);// [수정] 새 단계 돌. 돌 개수는 임시로 2 + 단계
+			else
+				board.spawnPests(2 + level);//[추가 해충] 
+			
+		}
+		else {
+			//[추가] - 마지막 단계 클리어
+			is_win = true;
+			return false;
 		}
 		lines = 0;
 	}
+	// [추가] 스테이지 변경 시 스토리 갱신
+	if (oldLevel != level) {
+		story.showStory(level);
+	}
 
+	// [추가] 수확 상태 변경 시에만 갱신
+	if (oldLevel != level || oldHarvest != lines / 5) {
+		story.showFarmField(level, lines);
+	}
 	// 다음 블록 꺼내기
 	curBlock = move(nextBlock);
 	nextBlock = make_unique<CropBlock>(rand() % 7);
@@ -97,6 +120,13 @@ bool GameManager::landBlock()
 	if (!board.canPlace(*curBlock))
 		return true;
 	board.place(*curBlock);
+	show_next_block(*nextBlock);
+	SetColor(GRAY);
+
+	// [추가] 점수 변경 시에만 갱신
+	if (cleared > 0 || oldLevel != level) {
+		show_gamestat();
+	}
 	return false;
 }
 
@@ -105,8 +135,8 @@ void GameManager::redraw()
 {
 	gotoxy(0, 0);
 	board.showBoard();
-	show_next_block(*nextBlock);
-	show_gamestat();
+	/*show_next_block(*nextBlock);
+	show_gamestat();*/
 }
 
 // [수정] 게임오버 후 다시 시작할 때 초기화
@@ -116,6 +146,7 @@ void GameManager::resetGame()
 	score = 0;
 	lines = 0;
 	is_gameover = 0;
+	is_win = false;
 }
 
 int GameManager::init()
@@ -125,13 +156,27 @@ int GameManager::init()
 
 	// 시작하면 조작키를 보여주고  stage를 입력 받음
 	input_data();
+	// [추가] 콘솔 커서 숨기기
+	HANDLE console = GetStdHandle(STD_OUTPUT_HANDLE);
+	CONSOLE_CURSOR_INFO cursorInfo;
+
+	if (GetConsoleCursorInfo(console, &cursorInfo)) {
+		cursorInfo.bVisible = FALSE;
+		SetConsoleCursorInfo(console, &cursorInfo);
+	}
+
 
 	// 무한 반복 실행
 	while (1)
 	{
 		// [수정] 매 판 시작마다 초기화 + 돌 배치
 		resetGame();
-		board.spawnStones(2 + level);   // [수정] 돌 개수는 임시로 2 + 단계 (Stage 에 돌 개수가 생기면 바꾸기)
+		// [수정] 스테이지별 장애물 생성
+		if (level % 2 == 0)
+			board.spawnStones(2 + level); // [수정] 돌 개수는 임시로 2 + 단계 (Stage 에 돌 개수가 생기면 바꾸기)
+		else
+			board.spawnPests(2 + level);//[추가 해충] 
+		
 
 		// 현재 블록과 다음에 올 블록 미리 생성하기
 		curBlock = make_unique<CropBlock>(rand() % 7);
@@ -140,6 +185,11 @@ int GameManager::init()
 
 		system("cls");
 		redraw();
+		// [추가] 게임 시작 시 초기 화면 출력
+		show_next_block(*nextBlock);
+		show_gamestat();
+		story.showStory(level);
+		story.showFarmField(level, lines);
 
 		// 게임 시작
 		for (int i = 1; ; i++)
@@ -200,6 +250,14 @@ int GameManager::init()
 					show_gameover();
 					SetColor(GRAY);
 					break;
+				}
+				// [추가] 게임 승리
+				if (is_win) {
+					story.showEnding();
+					_getch();
+					cursorInfo.bVisible = TRUE;
+					SetConsoleCursorInfo(console, &cursorInfo);
+					return 0;
 				}
 				changed = true;
 			}
@@ -319,7 +377,7 @@ int GameManager::show_next_block(Block& b)
 		{
 			if (i == 1 || i == 6 || j == 0 || j == 5)
 			{
-				printf("■");
+				printf("■ ");
 			}
 			else {
 				printf("  ");
@@ -399,8 +457,9 @@ int GameManager::input_data()
 	Sleep(10);
 	gotoxy(10, 13);
 	printf("┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛");
+	
 
-
+	story.showIntro();
 	while (i < 1 || i > 4)   // [수정] 8 -> 4 (stage_data 가 4개라서)
 	{
 		gotoxy(10, 3);

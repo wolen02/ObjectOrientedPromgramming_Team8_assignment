@@ -3,6 +3,7 @@
 #include <vector>
 #include <cstdlib>
 #include <iostream>
+#include "PestBlock.h"
 using namespace std;
 
 Board::Board() { initBoard(); }
@@ -16,16 +17,16 @@ void Board::initBoard() {
 }
 
 void Board::showBoard() const {
-    cout << "\n                  TETRIS GAME\n";
+    cout << "\n                  TETRIS FARM\n";
     for (int y = 0; y < height; y++) {
         cout << "                  ";
         for (int x = 0; x < width; x++) {
             int cell = total_block[y][x];
             if (cell == 0) cout << "  ";
-            else if (stuck[y][x])cout << stuck[y][x]->symbol();//[돌]
+            else if (stuck[y][x])cout << stuck[y][x]->symbol()<<" ";//[돌]
             else if (cell == 2) cout << "P ";
             else if (cell == 3) cout << "R ";
-            else cout << "■";
+            else cout << "■ ";
         }
         cout << '\n';
     }
@@ -42,6 +43,18 @@ int Board::checkFullLine() {
         if (!full) continue;
 
         lines++;
+        // [추가] 해충 폭발 처리
+        for (int x = 1; x < width - 1; x++) {
+            if (total_block[y][x] == 2) {
+                if (stuck[y][x] &&
+                    stuck[y][x]->LineCompleted()) {
+
+                    explodePest(x, y);
+                }
+            }
+        }
+
+
         bool stoneSurvived = false;
         for (int x = 1; x < width - 1; x++) {
             if (!stuck[y][x]) continue;
@@ -74,7 +87,8 @@ void Board::setCell(int x, int y, int value) {
     if (x > 0 && x < width - 1 && y >= 0 && y < height - 1 && ((value >= 0 && value <= 3) || value == 'c')) {
        
         if (value == 3)stuck[y][x] = make_unique<StoneBlock>(x, y);//[돌 추가] 
-        else stuck[y][x].reset();
+        else if(value==2) stuck[y][x] = make_unique<PestBlock>(x, y);//[해충 추가]
+        else  stuck[y][x].reset();
         total_block[y][x] = (char)value;
     }
 }
@@ -189,45 +203,88 @@ int Board::spawnStones(int count) {//보드 절반 아래에 count개수만큼 �
     }
     return placed;
 }
+// [추가] 해충 랜덤 생성
+int Board::spawnPests(int count)
+{
+    vector<pair<int, int>> empty;
+
+    for (int y = height / 2; y < height - 1; y++)
+        for (int x = 1; x < width - 1; x++)
+            if (total_block[y][x] == 0)
+                empty.push_back({ x, y });
+
+    int placed = 0;
+
+    while (placed < count && !empty.empty()) {
+
+        int k = rand() % (int)empty.size();
+
+        int x = empty[k].first;
+        int y = empty[k].second;
+
+        empty[k] = empty.back();
+        empty.pop_back();
+
+        // [추가] 해충 객체 생성
+        stuck[y][x] = make_unique<PestBlock>(x, y);
+        total_block[y][x] = stuck[y][x]->cellValue();
+
+        placed++;
+    }
+
+    return placed;
+}
+// [추가] 해충 폭발 및 연쇄 폭발
+void Board::explodePest(int x, int y)
+{
+    if (getCell(x, y) != 2)
+        return;
+
+    // 해충 자신 제거
+    total_block[y][x] = 0;
+    stuck[y][x].reset();
+
+    // 주변 8칸 제거
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+
+            int nx = x + dx;
+            int ny = y + dy;
+
+            // 벽과 바닥 보호
+            if (nx < 1 || nx >= width - 1 ||
+                ny < 0 || ny >= height - 1)
+                continue;
+
+            // 연쇄 폭발
+            if (total_block[ny][nx] == 2) {
+                explodePest(nx, ny);
+            }
+            else {
+                total_block[ny][nx] = 0;
+                stuck[ny][nx].reset();
+            }
+        }
+    }
+}
+// [추가] 이전 스테이지 장애물 제거
+void Board::clearObstacles()
+{
+    for (int y = 0; y < height - 1; y++) {
+        for (int x = 1; x < width - 1; x++) {
+
+            if (total_block[y][x] == 2 ||
+                total_block[y][x] == 3) {
+
+                total_block[y][x] = 0;
+                stuck[y][x].reset();
+            }
+        }
+    }
+}
 
 const Block* Board::stuckBlock(int x, int y) const {
     if (x < 0 || x >= width || y < 0 || y >= height) return nullptr;
     return stuck[y][x].get();
 }
 
-//bool Board::canPlaceBlock(const char shape[4][4], int x, int y) const {
-//    for (int i = 0; i < 4; i++)
-//        for (int j = 0; j < 4; j++) {
-//            if (shape[i][j] == 0) continue;
-//            int xx = x + j, yy = y + i;
-//            if (xx < 1 || xx >= width - 1 || yy >= height - 1) return false;
-//            if (yy >= 0 && total_block[yy][xx] != 0) return false;
-//        }
-//    return true;
-//}
-
-//void Board::setBlock(const char shape[4][4], int x, int y, char value) {
-//    if (!canPlaceBlock(shape, x, y)) return;
-//    for (int i = 0; i < 4; i++)
-//        for (int j = 0; j < 4; j++)
-//            if (shape[i][j] != 0 && y + i >= 0)
-//                total_block[y + i][x + j] = value;   // 블록 종류 번호를 저장 (작물 'c', 돌 3 등)
-//}
-//// [추가] Block 과 연결하는 부분
-//static void blockToShape(const Block& b, char shape[4][4]) {
-//    for (int r = 0; r < 4; r++)
-//        for (int c = 0; c < 4; c++)
-//            shape[r][c] = b.isFilled(r, c) ? 1 : 0;
-//}
-
-//bool Board::canPlace(const Block& b) const {
-//    char shape[4][4];
-//    blockToShape(b, shape);
-//    return canPlaceBlock(shape, b.x(), b.y());
-//}
-
-//void Board::place(const Block& b) {
-//    char shape[4][4];
-//    blockToShape(b, shape);
-//    setBlock(shape, b.x(), b.y(), b.cellValue());
-//}

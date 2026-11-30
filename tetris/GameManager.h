@@ -3,7 +3,7 @@
 #include"Stage.h"
 #include"Block.h"     // [수정] unique_ptr<Block> 를 쓰기 위해
 #include<memory>
-
+#include "Story.h"
 class GameManager
 {
 private:
@@ -18,9 +18,13 @@ private:
 	int ab_y;
 	// 보드는 불러오면 알아서 초기화 되게 보드에서 만들기. 나는 그냥 사용만.
 	Board board;
+	// [추자]-story
+	Story story;
 	// [수정] CropBlock -> Block. 부모 포인터로 들고 있어야 나중에 다른 블록도 그대로 쓸 수 있음 (다형성)
 	std::unique_ptr<Block> curBlock;
 	std::unique_ptr<Block> nextBlock;
+	//[추가] 
+	bool is_win = false;
 
 	enum {
 		BLACK,      /*  0 : 까망 */

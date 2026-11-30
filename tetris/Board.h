@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include <memory> 
 #include "Block.h"   // [추가] Block 을 직접 받기 위해
+#include "PestBlock.h"
 using namespace std;
 
 class Board {
@@ -24,13 +25,17 @@ public:
 
     // 블록 객체를 직접 사용.
     bool canPlace(const Block& b) const; // 현재 위치에 블록을 놓을 수 있으면 true, 충돌하면 false를 반환한다.
-    // [변경] - int-로
+
     int place(const Block& b); // 바닥에 도착한 블록을 보드에 저장한다.
-    //[추가] 기존 블록을 보드에서 삭제한다.
+  
     int removeBlock(const Block& b);//[돌 수정]
 
     //[돌 추가]
     int spawnStones(int count);
+    // [추가] 해충 생성 및 폭발
+    int spawnPests(int count);
+    void explodePest(int x, int y);
+    void clearObstacles();
     const Block* stuckBlock(int x, int y)const;
 };
 

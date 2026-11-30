@@ -7,6 +7,9 @@ int main() {
 	// 시작
 	gm.init();
 	
+	
 
 	return 0;
+
 }
+ 
