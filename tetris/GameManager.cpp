@@ -21,13 +21,29 @@ GameManager::GameManager()
 	// 난수 설정
 	srand((unsigned)time(NULL));
 
+	// [디자인만] 팀원이 정의한 작물/계절 전용 색상 팔레트.
+	// 게임 규칙과 점수 계산에는 영향을 주지 않는다.
+	{
+		HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+		CONSOLE_SCREEN_BUFFER_INFOEX info{};
+		info.cbSize = sizeof(info);
+		if (GetConsoleScreenBufferInfoEx(h, &info)) {
+			info.ColorTable[5] = RGB(255, 140, 0);     // 당근: 주황
+			info.ColorTable[13] = RGB(255, 170, 200);  // 봄: 분홍
+			info.ColorTable[1] = RGB(170, 95, 40);    // 가을: 갈색
+			info.srWindow.Right++;
+			info.srWindow.Bottom++;
+			SetConsoleScreenBufferInfoEx(h, &info);
+		}
+	}
+
 	// Board는 멤버 생성 시 자동 초기화됨 (unique_ptr 때문에 대입 불가)
 
 	// Stage 정보 저장.
 	stage_data[0] = { 40, 20, 10 };
-	stage_data[1] = { 38, 18, 2500 };
-	stage_data[2] = { 35, 18, 3000 };
-	stage_data[3] = { 30, 17, 3500 };
+	stage_data[1] = { 38, 18, 50 };
+	stage_data[2] = { 35, 18, 100 };
+	stage_data[3] = { 30, 17, 200 };
 
 }
 
@@ -85,11 +101,15 @@ bool GameManager::moveDownOne()
 		return false;
 	}
 
+	// [작물 기록] 이번에 착지한 작물 종류만 누적 (이동 중에는 세지 않음)
+	const int shapeIndex = curBlock->getShape();
+	if (shapeIndex >= 0 && shapeIndex < 7)
+		++planted[shapeIndex];
+
 	// 6. 현재 블록은 착지했으므로 고정된 상태
 	// 완성된 줄 삭제
 	// [스토리] 착지 직전 진행도를 저장해 실제 변경 시에만 화면 갱신
 	int oldLevel = level;
-	int oldHarvest = lines / 5;
 
 	// 교수님 원본 테트리스의 줄 삭제 효과
 	bool boardDrawn = false;
@@ -115,11 +135,11 @@ bool GameManager::moveDownOne()
 		if (!boardDrawn)
 		{
 			gotoxy(0, 0);
-			board.showBoard();
+			board.showBoard(level);
 			boardDrawn = true;
 		}
 
-		SetColor(WHITE);
+		SetColor(BLUE);
 
 		// 1. 왼쪽부터 파란색 □ 출력
 		for (int x = 1; x < 13; x++)
@@ -145,11 +165,15 @@ bool GameManager::moveDownOne()
 	// 3. 애니메이션 종료 후 실제 보드 데이터 삭제
 	int cleared = board.checkFullLine();
 
-	// [추가] 해충이 포함된 줄은 점수 없음 (줄 수는 그대로 계산)
-	int scoringLines = cleared - board.pestLineCleared();
-	for (int k = 0; k < scoringLines; k++)
+	// [점수 수정] 해충이 있는 줄도 수확 점수를 지급하되, 오염 패널티 50%를 적용한다.
+	// 3·4단계에서 해충이 번진 줄을 지워도 점수가 0으로 고정되는 문제를 방지.
+	const int pestLines = board.pestLineCleared();
+	for (int k = 0; k < cleared; ++k)
 	{
-		score += 100 + level * 10 + rand() % 10;
+		int points = 100 + level * 10 + rand() % 10;
+		if (k < pestLines)
+			points /= 2;
+		score += points;
 	}
 	// 현재 스테이지에서 획득한 점수
 	int earnedScore = score - stageStartScore;
@@ -160,13 +184,17 @@ bool GameManager::moveDownOne()
 	if (lines > 20)
 		lines = 20;
 
-	// [추가] 블록 착지 때마다 기존 해충 턴을 진행시키고 번짐 처리
-	board.spreadPsets();
+	// [스테이지별 장애물] 3·4단계에서만 해충이 생성되고 번진다.
+	// 1단계: 작물만 / 2단계: 돌만 / 3단계: 해충만 / 4단계: 돌+해충
+	if (level == 2 || level == 3)
+	{
+		board.spreadPsets();
 
-	// [추가] 스테이지별 확률(10/15/20/25%)로 고정된 작물에 해충 생성
-	const int pestRate[4] = { 10, 15, 20, 25 };
-	if (rand() % 100 < pestRate[level])
-		board.spawnPest();
+		// 기존 3·4단계 해충 생성 확률(20% / 25%)은 유지
+		const int pestRate[4] = { 0, 0, 20, 25 };
+		if (rand() % 100 < pestRate[level])
+			board.spawnPest();
+	}
 
 	// 7. 점수 기반 스테이지 변경
 	if (score - stageStartScore >= stage_data[level].clear_score)
@@ -188,7 +216,6 @@ bool GameManager::moveDownOne()
 		else
 		{
 			is_win = true;
-			story.showFarmField(level, 20);
 			return false;
 		}
 	}
@@ -196,15 +223,20 @@ bool GameManager::moveDownOne()
 	// [추가] 다음 스테이지 진입 시 새 돌을 빈칸에 생성
 	if (oldLevel != level)
 	{
-		board.spawnStones(2 + level);
-		// [스토리] 스테이지 변경 시 새 이야기와 수확 현황 출력
+		// [스토리] 이전 단계 클리어 장면 -> 새 단계 시작 장면.
+		// 기존 레벨 판정, 점수, 돌 생성 순서는 그대로 유지.
+		story.playStageClear(oldLevel);
+		story.playStageStart(level);
+		system("cls");
+
+		// [스테이지 전환] 이전 단계의 작물, 돌, 해충을 모두 초기화
+		// 점수(score), 단계(level), 다음 블록(nextBlock)은 유지
+		board.initBoard();
+		// 돌은 2단계(봄)와 4단계(마지막 겨울)에만 생성
+		if (level == 1 || level == 3)
+			board.spawnStones(2 + level);
+		// [스토리] 스테이지 변경 시 새 이야기 출력
 		story.showStory(level);
-		story.showFarmField(level, lines);
-	}
-	else if (oldHarvest != lines / 5)
-	{
-		// [스토리] 5줄 수확할 때마다 수확 현황 갱신
-		story.showFarmField(level, lines);
 	}
 
 	// 8. 다음 블록을 현재 블록으로 변경
@@ -231,13 +263,16 @@ void GameManager::redraw()
 	gotoxy(0, 0);
 
 	// 현재 보드 상태 출력
-	board.showBoard();
+	board.showBoard(level);
 
 	// 다음 블록 출력
 	show_next_block(*nextBlock);
 
 	// 점수와 스테이지 출력
 	show_gamestat();
+
+	// [작물 기록] 작물 종류별 착지 횟수 표시
+	show_planted();
 
 	// 커서를 화면 바깥쪽으로 이동
 	gotoxy(77, 23);
@@ -248,6 +283,10 @@ int GameManager::init()
 	// 최초 시작 화면
 	show_logo();
 
+	// [스토리] 게임 시작 프롤로그. 기존 게임 로직은 변경하지 않음.
+	story.playOpening();
+	system("cls");
+
 	// 게임 재시작 반복
 	while (true)
 	{
@@ -255,6 +294,7 @@ int GameManager::init()
 		board.initBoard();
 
 		score = 0;
+		for (int k = 0; k < 7; ++k) planted[k] = 0;  // 새 게임에서만 초기화
 		stageStartScore = 0;
 		lines = 0;
 		is_gameover = 0;
@@ -263,8 +303,13 @@ int GameManager::init()
 		// 2. 시작 스테이지 선택
 		input_data();
 
-		// [추가] 아래쪽 빈칸에 무작위 돌 배치
-		board.spawnStones(2 + level);
+		// [스토리] 선택한 스테이지의 시작 컷신.
+		story.playStageStart(level);
+		system("cls");
+
+		// 직접 2·4단계로 시작하는 경우에만 돌 배치
+		if (level == 1 || level == 3)
+			board.spawnStones(2 + level);
 
 
 
@@ -276,15 +321,16 @@ int GameManager::init()
 		if (!board.canPlace(*curBlock) ||
 			board.place(*curBlock) != 0)
 		{
-			show_gameover();
+			// [스토리] 첫 블록도 배치할 수 없다면 해당 단계 게임오버 컷신.
+			story.playGameOver(level);
+			system("cls");
 			continue;
 		}
 
 		// 최초 화면 출력
 		redraw();
-		// [스토리] 게임 시작 시 선택된 단계 이야기와 수확 현황 출력
+		// [스토리] 게임 시작 시 선택된 단계 이야기 출력
 		story.showStory(level);
-		story.showFarmField(level, lines);
 
 		// 4. 게임 진행
 		for (int tick = 1; ; tick++)
@@ -410,14 +456,15 @@ int GameManager::init()
 		// 7. [스토리] 마지막 단계 클리어와 게임 오버를 구분
 		if (is_win)
 		{
+			// [스토리] showEnding()은 각 페이지에서 이미 키 입력을 기다림.
 			story.showEnding();
-			while (_kbhit()) _getch();  // 대기 중인 입력 비우기
-			_getch();                   // 아무 키를 누르면 새 게임으로
 			system("cls");
 		}
 		else
 		{
-			show_gameover();
+			// [스토리] 단계별 게임오버 컷신이 기존 GAME OVER 화면을 대체.
+			story.playGameOver(level);
+			system("cls");
 		}
 	}
 
@@ -527,23 +574,24 @@ int GameManager::show_cur_block(Block& b, int x, int y)
 // 오른쪽 위에 다음에 올 블록 표시
 int GameManager::show_next_block(Block& b)
 {
-	int i, j;
-	SetColor((level + 1) % 6 + 1);
-	for (i = 1;i < 7;i++)
+	// [디자인만] 다음 작물 미리보기 테두리를 현재 계절 색상으로 표시
+	SetColor(GREEN);
+	gotoxy(47, 0);
+	printf("[ 다음 작물 ]");
+
+	static const int boxColor[4] = { WHITE, VOILET, DARK_SKY_BLUE, DARK_BLUE };
+	SetColor(boxColor[level]);
+	for (int i = 1; i < 7; ++i)
 	{
 		gotoxy(47, i);
-		for (j = 0;j < 6;j++)
+		for (int j = 0; j < 6; ++j)
 		{
 			if (i == 1 || i == 6 || j == 0 || j == 5)
-			{
 				printf("■");
-			}
-			else {
+			else
 				printf("  ");
-			}
 		}
 	}
-	// 15->20
 	show_cur_block(b, 22, 1);
 	return 0;
 }
@@ -572,33 +620,61 @@ int GameManager::show_gameover()
 
 int GameManager::show_gamestat()
 {
-	static int printed_text = 0;
-	SetColor(GRAY);
-	if (printed_text == 0)
-	{
-		gotoxy(47, 7);
-		printf("STAGE");
+	// [팀원 레이아웃] 스테이지 정보의 위치·라벨만 변경한다.
+	// 4단계는 기존 Story 설정에 맞춰 마지막 겨울로 표시한다.
+	static const char* season[4] = { "겨울", "봄", "여름", "겨울" };
 
-		gotoxy(47, 9);
-		printf("SCORE");
-
-		gotoxy(47, 12);
-		printf("GOAL");
-
-	}
+	SetColor(GREEN);
 	gotoxy(47, 8);
-	printf("%10d", level + 1);
-	gotoxy(47, 10);
-	printf("%10d", score);
-	gotoxy(47, 13);
-	int goal = stage_data[level].clear_score
-		- (score - stageStartScore);
+	printf("계절          ");
+	SetColor(WHITE);
+	gotoxy(47, 9);
+	printf("  %d단계 %-6s   ", level + 1, season[level]);
 
+	SetColor(YELLOW);
+	gotoxy(47, 11);
+	printf("수확한 돈      ");
+	SetColor(WHITE);
+	gotoxy(47, 12);
+	printf("%8d원    ", score);
+
+	// 기존 점수제: 해당 스테이지에서 획득한 점수만 목표에서 차감한다.
+	int goal = stage_data[level].clear_score - (score - stageStartScore);
 	if (goal < 0)
 		goal = 0;
 
-	printf("%10d", goal);
+	SetColor(DARK_YELLOW);
+	gotoxy(47, 14);
+	printf("목표까지      ");
+	SetColor(WHITE);
+	gotoxy(47, 15);
+	printf("%8d원    ", goal);
+
+	SetColor(GRAY);
 	return 0;
+}
+
+// [팀원 레이아웃] 게임판 오른쪽 아래 두 열에 7종 작물의 착지 누적 개수를 출력한다.
+// 기존 Story의 농작물 수확 현황 패널은 다시 출력하지 않는다.
+void GameManager::show_planted()
+{
+	SetColor(YELLOW);
+	gotoxy(62, 14);
+	printf("========== 우리 밭 작물 기록 ==========");
+
+	for (int k = 0; k < 7; ++k)
+	{
+		CropBlock crop(k);
+		const int x = 64 + (k % 2) * 20;
+		const int y = 16 + k / 2;
+
+		gotoxy(x, y);
+		SetColor(crop.color());
+		printf("■ ");
+		SetColor(GRAY);
+		printf("%-6s %3d개   ", crop.name().c_str(), planted[k]);
+	}
+	SetColor(GRAY);
 }
 
 int GameManager::input_data()

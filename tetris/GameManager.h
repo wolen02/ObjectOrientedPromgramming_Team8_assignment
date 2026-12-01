@@ -20,6 +20,7 @@ private:
 	int is_gameover;
 	bool is_win = false;  // [스토리] 마지막 단계 클리어 여부
 	int lines;
+	int planted[7] = {};  // [작물 기록] 착지한 작물 7종의 누적 개수
 	int ab_x;
 	int ab_y;
 	// 보드는 불러오면 알아서 초기화 되게 보드에서 만들기. 나는 그냥 사용만.
@@ -68,6 +69,7 @@ public:
 	int show_next_block(Block& b);
 	int show_gameover();
 	int show_gamestat();
+	void show_planted();  // [작물 기록] 종류별 누적 개수와 작물 고유색 출력
 	int input_data();
 	int show_cur_block(Block& b, int x, int y);
 };

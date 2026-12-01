@@ -12,9 +12,8 @@ std::string CropBlock::name() const
 
 int CropBlock::color() const
 {
-    // 원본 show_cur_block 의 모양별 색과 같다
-    static const int colors[7] = { ConsoleColor::RED, ConsoleColor::BLUE, ConsoleColor::SKY_BLUE,
-                                   ConsoleColor::WHITE, ConsoleColor::YELLOW, ConsoleColor::VIOLET,
-                                   ConsoleColor::GREEN };
+    static const int colors[7] = { ConsoleColor::DARK_GREEN, ConsoleColor::DARK_YELLOW, 4,
+                                   ConsoleColor::YELLOW, 5, ConsoleColor::GREEN,
+                                   ConsoleColor::RED };
     return colors[shapeIndex_ % 7];
 }

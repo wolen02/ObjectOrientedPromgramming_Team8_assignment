@@ -16,7 +16,7 @@ std::string PestBlock::name()const {
 }
 
 int PestBlock::color() const {
-	return ConsoleColor::RED;
+	return ConsoleColor::SKY_BLUE /* [작물 색] 빨강은 토마토/고추와 겹쳐서 하늘색으로 */;
 }
 
 const char* PestBlock::symbol() const {

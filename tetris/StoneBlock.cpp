@@ -17,7 +17,8 @@ std::string StoneBlock::name() const {
 }
 
 int StoneBlock::color() const {
-	return durability_ == MAX_DURABILITY ? ConsoleColor::GRAY : ConsoleColor::DARK_GRAY;
+	// [돌 색] 콘솔의 GRAY(7)는 거의 하얗게 보여서 어두운 회색(8)으로. 금 간 돌은 모양(◎)으로 구분
+	return ConsoleColor::DARK_GRAY;
 }
 
 const char* StoneBlock::symbol() const {
