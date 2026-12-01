@@ -45,12 +45,20 @@ public:
 
     virtual std::string landMessage() const { return ""; }
 
+    // [추가] Board가 고정된 돌/해충의 턴과 줄 처리에 사용
+    virtual bool LineCompleted() { return true; }
+    virtual bool TurnPassed() { return false; }
+    virtual int getShape() const { return -1; }
+
 protected:
     Block(const Rotations& rotations, char value);
 
     static const Rotations& tetromino(int shapeIndex);
 
     static Rotations sameForAllAngles(const Grid& g) { return { g, g, g, g }; }
+
+    // [추가] 돌/해충 생성 위치 지정 (파생 클래스에서 사용)
+    void setPosition(int x, int y) { x_ = x; y_ = y; }
 
 private:
     Rotations rotations_;

@@ -1,17 +1,18 @@
-#include "CropBlock.h"
+ï»¿#include "CropBlock.h"
 
 CropBlock::CropBlock(int shapeIndex)
-    : Block(tetromino(shapeIndex), 'c'), shapeIndex_(shapeIndex) {}
+    : Block(tetromino(shapeIndex), 'c'), shapeIndex_(shapeIndex) {
+}
 
 std::string CropBlock::name() const
 {
-    static const char* names[7] = { "´ëÆÄ", "°¨ÀÚ", "°íÃß", "¿Á¼ö¼ö", "´ç±Ù", "¹èÃß", "Åä¸¶Åä" };
+    static const char* names[7] = { "ëŒ€íŒŒ", "ê°ì", "ê³ ì¶”", "ì˜¥ìˆ˜ìˆ˜", "ë‹¹ê·¼", "ë°°ì¶”", "í† ë§ˆí† " };
     return names[shapeIndex_ % 7];
 }
 
 int CropBlock::color() const
 {
-    // ¿øº» show_cur_block ÀÇ ¸ğ¾çº° »ö°ú °°´Ù
+    // ì›ë³¸ show_cur_block ì˜ ëª¨ì–‘ë³„ ìƒ‰ê³¼ ê°™ë‹¤
     static const int colors[7] = { ConsoleColor::RED, ConsoleColor::BLUE, ConsoleColor::SKY_BLUE,
                                    ConsoleColor::WHITE, ConsoleColor::YELLOW, ConsoleColor::VIOLET,
                                    ConsoleColor::GREEN };

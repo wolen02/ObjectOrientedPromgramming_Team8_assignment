@@ -1,13 +1,14 @@
 ﻿#pragma once
 #include"Board.h"
 #include"CropBlock.h"
+#include "Story.h"  // [스토리] 스토리 출력 클래스
 #include<memory>
 
 class GameManager
 {
 private:
 	// 우리는 4단계로 나눌거니까, 각 단계의 stage 정보를 저장할 공간 마련
-	struct Stage{
+	struct Stage {
 		int speed;
 		int stick_rate;
 		int clear_line;
@@ -16,11 +17,13 @@ private:
 	int score;
 	int level;
 	int is_gameover;
+	bool is_win = false;  // [스토리] 마지막 단계 클리어 여부
 	int lines;
 	int ab_x;
 	int ab_y;
 	// 보드는 불러오면 알아서 초기화 되게 보드에서 만들기. 나는 그냥 사용만.
 	Board board;
+	Story story;  // [스토리] GameManager가 스토리 출력 시점 결정
 	std::unique_ptr<CropBlock> curBlock;
 	std::unique_ptr<CropBlock> nextBlock;
 
@@ -54,7 +57,7 @@ public:
 
 	// 현재 보드와 UI를 같은 위치에 다시 출력
 	void redraw();
-	
+
 	// 게임 시작시 실행화면 출력
 	int init(); // 변수 초기화 => 생성자로 하면 될 듯
 	int gotoxy(int x, int y);

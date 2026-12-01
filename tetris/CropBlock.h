@@ -1,13 +1,14 @@
-#pragma once
+ï»¿#pragma once
 #include "Block.h"
 
-// ÆÇ¿¡´Â 'c' ·Î ÀúÀåµÈ´Ù (º® 1 °ú ±¸ºĞÇÏ±â À§ÇØ)
+// íŒì—ëŠ” 'c' ë¡œ ì €ì¥ëœë‹¤ (ë²½ 1 ê³¼ êµ¬ë¶„í•˜ê¸° ìœ„í•´)
 class CropBlock : public Block {
 public:
     explicit CropBlock(int shapeIndex);                   // 0~6
     std::string name() const override;
     int color() const override;
     int shapeIndex() const { return shapeIndex_; }
+    int getShape() const override { return shapeIndex_; } // Block ë‹¤í˜•ì„± ëª¨ì–‘ ë²ˆí˜¸
 private:
     int shapeIndex_;
 };

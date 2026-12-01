@@ -16,12 +16,12 @@
 using namespace std;
 
 GameManager::GameManager()
-	:level(0), lines(0), ab_x(5), ab_y(1),is_gameover(0), score(0)
+	: score(0), level(0), is_gameover(0), lines(0), ab_x(5), ab_y(1)
 {
 	// 난수 설정
 	srand((unsigned)time(NULL));
 
-	board = Board();
+	// Board는 멤버 생성 시 자동 초기화됨 (unique_ptr 때문에 대입 불가)
 
 	// Stage 정보 저장.
 	stage_data[0] = { 40, 20, 20 };
@@ -35,7 +35,7 @@ GameManager::~GameManager()
 {
 }
 
-std::unique_ptr<CropBlock> GameManager::makeNewBlock()
+unique_ptr<CropBlock> GameManager::makeNewBlock()
 {
 	int rate = rand() % 100;
 	int shape;
@@ -87,25 +87,57 @@ bool GameManager::moveDownOne()
 
 	// 6. 현재 블록은 착지했으므로 고정된 상태
 	// 완성된 줄 삭제
+	// [스토리] 착지 직전 진행도를 저장해 실제 변경 시에만 화면 갱신
+	int oldLevel = level;
+	int oldHarvest = lines / 5;
 	int cleared = board.checkFullLine();
 
 	lines += cleared;
 
-	// 원본 점수 계산 방식 유지
-	for (int k = 0; k < cleared; k++)
+	// [추가] 해충이 포함된 줄은 점수 없음 (줄 수는 그대로 계산)
+	int scoringLines = cleared - board.pestLineCleared();
+	for (int k = 0; k < scoringLines; k++)
 	{
 		score += 100 + level * 10 + rand() % 10;
 	}
 
+	// [추가] 블록 착지 때마다 기존 해충 턴을 진행시키고 번짐 처리
+	board.spreadPsets();
+
+	// [추가] 스테이지별 확률(10/15/20/25%)로 고정된 작물에 해충 생성
+	const int pestRate[4] = { 10, 15, 20, 25 };
+	if (rand() % 100 < pestRate[level])
+		board.spawnPest();
+
 	// 7. 스테이지 변경
 	if (lines >= stage_data[level].clear_line)
 	{
-		lines -= stage_data[level].clear_line;
-
 		if (level < 3)
+		{
+			lines -= stage_data[level].clear_line;
 			level++;
+		}
 		else
-			lines = 0; // 마지막 스테이지 유지
+		{
+			// [스토리] 마지막(4단계) 수확 완료 시 엔딩 진입
+			is_win = true;
+			story.showFarmField(level, stage_data[level].clear_line);
+			return false;
+		}
+	}
+
+	// [추가] 다음 스테이지 진입 시 새 돌을 빈칸에 생성
+	if (oldLevel != level)
+	{
+		board.spawnStones(2 + level);
+		// [스토리] 스테이지 변경 시 새 이야기와 수확 현황 출력
+		story.showStory(level);
+		story.showFarmField(level, lines);
+	}
+	else if (oldHarvest != lines / 5)
+	{
+		// [스토리] 5줄 수확할 때마다 수확 현황 갱신
+		story.showFarmField(level, lines);
 	}
 
 	// 8. 다음 블록을 현재 블록으로 변경
@@ -158,9 +190,15 @@ int GameManager::init()
 		score = 0;
 		lines = 0;
 		is_gameover = 0;
+		is_win = false;  // [스토리] 새 게임에서는 승리 상태 초기화
 
 		// 2. 시작 스테이지 선택
 		input_data();
+
+		// [추가] 아래쪽 빈칸에 무작위 돌 배치
+		board.spawnStones(2 + level);
+
+
 
 		// 3. 첫 블록과 다음 블록 생성
 		curBlock = makeNewBlock();
@@ -176,6 +214,9 @@ int GameManager::init()
 
 		// 최초 화면 출력
 		redraw();
+		// [스토리] 게임 시작 시 선택된 단계 이야기와 수확 현황 출력
+		story.showStory(level);
+		story.showFarmField(level, lines);
 
 		// 4. 게임 진행
 		for (int tick = 1; ; tick++)
@@ -266,7 +307,7 @@ int GameManager::init()
 				// 스페이스바: 바닥까지 하강
 				else if (keytemp == ' ')
 				{
-					while (!is_gameover && moveDownOne())
+					while (!is_gameover && !is_win && moveDownOne())
 					{
 						// 블록이 착지할 때까지 반복
 					}
@@ -276,7 +317,7 @@ int GameManager::init()
 			}
 
 			// 게임 오버 확인
-			if (is_gameover)
+			if (is_gameover || is_win)
 				break;
 
 			// 5. 자동 하강
@@ -286,7 +327,7 @@ int GameManager::init()
 				changed = true;
 			}
 
-			if (is_gameover)
+			if (is_gameover || is_win)
 				break;
 
 			// 6. 화면이 변경되었을 때만 다시 출력
@@ -298,8 +339,18 @@ int GameManager::init()
 			Sleep(15);
 		}
 
-		// 7. 게임 오버 처리
-		show_gameover();
+		// 7. [스토리] 마지막 단계 클리어와 게임 오버를 구분
+		if (is_win)
+		{
+			story.showEnding();
+			while (_kbhit()) _getch();  // 대기 중인 입력 비우기
+			_getch();                   // 아무 키를 누르면 새 게임으로
+			system("cls");
+		}
+		else
+		{
+			show_gameover();
+		}
 	}
 
 	return 0;
@@ -501,6 +552,9 @@ int GameManager::input_data()
 	gotoxy(10, 13);
 	printf("┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛");
 
+
+	// [스토리] 조작법과 함께 농부의 시작 이야기 출력
+	story.showIntro();
 
 	while (i < 1 || i>4)
 	{

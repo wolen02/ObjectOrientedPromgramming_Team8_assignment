@@ -27,13 +27,14 @@ const Block::Rotations& Block::tetromino(int shapeIndex)
                     for (int c = 0; c < SIZE; ++c)
                         t[s][a][r][c] = (raw[s][a][r][c] == 1);
         return t;
-    }();
+        }();
 
     if (shapeIndex < 0 || shapeIndex >= 7) shapeIndex = 0;
     return table[shapeIndex];
 }
 Block::Block(const Rotations& rotations, char value)
-    : rotations_(rotations), cellValue_(value) {}
+    : rotations_(rotations), cellValue_(value) {
+}
 
 void Block::resetPosition()
 {
