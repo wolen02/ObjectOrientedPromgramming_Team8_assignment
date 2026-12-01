@@ -45,6 +45,15 @@ private:
 public:
 	GameManager();
 	~GameManager();
+
+	// 새로운 블록 생성
+	std::unique_ptr<CropBlock> makeNewBlock();
+
+	// 한 칸 하강. 이동했다면 true, 착지하거나 게임 오버면 false
+	bool moveDownOne();
+
+	// 현재 보드와 UI를 같은 위치에 다시 출력
+	void redraw();
 	
 	// 게임 시작시 실행화면 출력
 	int init(); // 변수 초기화 => 생성자로 하면 될 듯
