@@ -11,10 +11,11 @@ private:
 	struct Stage {
 		int speed;
 		int stick_rate;
-		int clear_line;
+		int clear_score;
 	};
 	Stage stage_data[4];
 	int score;
+	int stageStartScore = 0;  // 현재 스테이지 시작 시점의 누적 기준 점수, 이 점수가 게임의 클리어 점수와 같으면 다음 스테이지로
 	int level;
 	int is_gameover;
 	bool is_win = false;  // [스토리] 마지막 단계 클리어 여부

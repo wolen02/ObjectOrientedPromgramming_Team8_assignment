@@ -24,10 +24,10 @@ GameManager::GameManager()
 	// Board는 멤버 생성 시 자동 초기화됨 (unique_ptr 때문에 대입 불가)
 
 	// Stage 정보 저장.
-	stage_data[0] = { 40, 20, 20 };
-	stage_data[1] = { 38, 18, 20 };
-	stage_data[2] = { 35, 18, 20 };
-	stage_data[3] = { 30, 17, 20 };
+	stage_data[0] = { 40, 20, 10 };
+	stage_data[1] = { 38, 18, 2500 };
+	stage_data[2] = { 35, 18, 3000 };
+	stage_data[3] = { 30, 17, 3500 };
 
 }
 
@@ -90,9 +90,60 @@ bool GameManager::moveDownOne()
 	// [스토리] 착지 직전 진행도를 저장해 실제 변경 시에만 화면 갱신
 	int oldLevel = level;
 	int oldHarvest = lines / 5;
-	int cleared = board.checkFullLine();
 
-	lines += cleared;
+	// 교수님 원본 테트리스의 줄 삭제 효과
+	bool boardDrawn = false;
+
+	for (int y = 0; y < 20; y++)
+	{
+		bool isFull = true;
+
+		// 한 줄이 전부 채워졌는지 검사
+		for (int x = 1; x < 13; x++)
+		{
+			if (board.getCell(x, y) == 0)
+			{
+				isFull = false;
+				break;
+			}
+		}
+
+		if (!isFull)
+			continue;
+
+		// 착지한 블록까지 화면에 먼저 출력
+		if (!boardDrawn)
+		{
+			gotoxy(0, 0);
+			board.showBoard();
+			boardDrawn = true;
+		}
+
+		SetColor(WHITE);
+
+		// 1. 왼쪽부터 파란색 □ 출력
+		for (int x = 1; x < 13; x++)
+		{
+			gotoxy(18 + x * 2, y + 2);
+			printf("□");
+			fflush(stdout);
+			Sleep(10);
+		}
+
+		// 2. 왼쪽부터 공백으로 삭제
+		for (int x = 1; x < 13; x++)
+		{
+			gotoxy(18 + x * 2, y + 2);
+			printf("  ");
+			fflush(stdout);
+			Sleep(10);
+		}
+	}
+
+	SetColor(GRAY);
+
+	// 3. 애니메이션 종료 후 실제 보드 데이터 삭제
+	int cleared = board.checkFullLine();
 
 	// [추가] 해충이 포함된 줄은 점수 없음 (줄 수는 그대로 계산)
 	int scoringLines = cleared - board.pestLineCleared();
@@ -100,6 +151,14 @@ bool GameManager::moveDownOne()
 	{
 		score += 100 + level * 10 + rand() % 10;
 	}
+	// 현재 스테이지에서 획득한 점수
+	int earnedScore = score - stageStartScore;
+
+	// Story 진행도: 0~20
+	lines = earnedScore * 20 / stage_data[level].clear_score;
+
+	if (lines > 20)
+		lines = 20;
 
 	// [추가] 블록 착지 때마다 기존 해충 턴을 진행시키고 번짐 처리
 	board.spreadPsets();
@@ -109,19 +168,27 @@ bool GameManager::moveDownOne()
 	if (rand() % 100 < pestRate[level])
 		board.spawnPest();
 
-	// 7. 스테이지 변경
-	if (lines >= stage_data[level].clear_line)
+	// 7. 점수 기반 스테이지 변경
+	if (score - stageStartScore >= stage_data[level].clear_score)
 	{
 		if (level < 3)
 		{
-			lines -= stage_data[level].clear_line;
+			// 클리어한 목표 점수만큼 기준점 이동
+			stageStartScore += stage_data[level].clear_score;
+
 			level++;
+
+			// 새 스테이지의 수확 진행도 계산
+			lines = (score - stageStartScore) * 20
+				/ stage_data[level].clear_score;
+
+			if (lines > 20)
+				lines = 20;
 		}
 		else
 		{
-			// [스토리] 마지막(4단계) 수확 완료 시 엔딩 진입
 			is_win = true;
-			story.showFarmField(level, stage_data[level].clear_line);
+			story.showFarmField(level, 20);
 			return false;
 		}
 	}
@@ -188,6 +255,7 @@ int GameManager::init()
 		board.initBoard();
 
 		score = 0;
+		stageStartScore = 0;
 		lines = 0;
 		is_gameover = 0;
 		is_win = false;  // [스토리] 새 게임에서는 승리 상태 초기화
@@ -515,7 +583,7 @@ int GameManager::show_gamestat()
 		printf("SCORE");
 
 		gotoxy(47, 12);
-		printf("LINES");
+		printf("GOAL");
 
 	}
 	gotoxy(47, 8);
@@ -523,7 +591,13 @@ int GameManager::show_gamestat()
 	gotoxy(47, 10);
 	printf("%10d", score);
 	gotoxy(47, 13);
-	printf("%10d", stage_data[level].clear_line - lines);
+	int goal = stage_data[level].clear_score
+		- (score - stageStartScore);
+
+	if (goal < 0)
+		goal = 0;
+
+	printf("%10d", goal);
 	return 0;
 }
 
