@@ -78,67 +78,50 @@ int GameManager::init()
 					{
 					case KEY_UP:		//회전하기
 						
-						curBlock->rotateCW();
-						if (board.canPlace(*curBlock))
-						{
-							// 이전 상태 지우고 다시 회전
-							curBlock->rotateCCW();
-							board.removeBlock(*curBlock);
-							curBlock->rotateCW();
-							board.place(*curBlock);
-							system("cls");
-							board.showBoard();
-							show_gamestat();
-							show_next_block(*nextBlock);
 
+						board.removeBlock(*curBlock);
+						curBlock->rotateCW();
+						if (!board.canPlace(*curBlock)) {
+							curBlock->rotateCCW();
 						}
+						gotoxy(0, 0);
+						board.showBoard();
+						show_gamestat();
+						board.place(*curBlock);
+						
 						break;
 					case KEY_LEFT:		//왼쪽으로 이동
+						board.removeBlock(*curBlock);
 						curBlock->moveLeft();
-						if (board.canPlace(*curBlock))
-						{
-							// 이전 상태 지우고 다시 왼쪽으로 이동
+						if (!board.canPlace(*curBlock)) {
 							curBlock->moveRight();
-							board.removeBlock(*curBlock);
-							curBlock->moveLeft();
-							board.place(*curBlock);
-							system("cls");
-							board.showBoard();
-							show_gamestat();
-							show_next_block(*nextBlock);
-
 						}
+						gotoxy(0, 0);
+						board.showBoard();
+						show_gamestat();
+						board.place(*curBlock);
 						break;
 					case KEY_RIGHT:		//오른쪽으로 이동
+						board.removeBlock(*curBlock);
 						curBlock->moveRight();
-						if (board.canPlace(*curBlock))
-						{
-							// 이전 상태 지우고 다시 왼쪽으로 이동
+						if (!board.canPlace(*curBlock)) {
 							curBlock->moveLeft();
-							board.removeBlock(*curBlock);
-							curBlock->moveRight();
-							board.place(*curBlock);
-							system("cls");
-							board.showBoard();
-							show_gamestat();
-							show_next_block(*nextBlock);
-
 						}
+						gotoxy(0, 0);
+						board.showBoard();
+						show_gamestat();
+						board.place(*curBlock);
 						break;
 					case KEY_DOWN:		//아래로 이동
+						board.removeBlock(*curBlock);
 						curBlock->moveDown();
-						if (board.canPlace(*curBlock))
-						{
-							// 이전 상태 지우고 다시 왼쪽으로 이동
+						if (!board.canPlace(*curBlock)) {
 							curBlock->moveUp();
-							board.removeBlock(*curBlock);
-							curBlock->moveDown();
-							board.place(*curBlock);
-							system("cls");
-							board.showBoard();
-							show_gamestat();
-							show_next_block(*nextBlock);
 						}
+						gotoxy(0, 0);
+						board.showBoard();
+						show_gamestat();
+						board.place(*curBlock);
 						break;
 					}
 				}
@@ -146,47 +129,36 @@ int GameManager::init()
 				// 입력 키가 스페이스 바면
 				if (keytemp == 32)
 				{
-					while (board.canPlace(*curBlock))
+					while (true)
 					{
+						board.removeBlock(*curBlock);
 						curBlock->moveDown();
-						if (board.canPlace(*curBlock))
-						{
-							// 이전 상태 지우고 다시 아래로 이동
+						if (!board.canPlace(*curBlock)) {
 							curBlock->moveUp();
-							board.removeBlock(*curBlock);
-							curBlock->moveDown();
+							gotoxy(0, 0);
+							board.showBoard();
+							show_gamestat();
 							board.place(*curBlock);
-						}
-						else {
-							curBlock->moveUp();
 							break;
 						}
+						
 					}
 
-					system("cls");
-					board.showBoard();
-					show_gamestat();
-					show_next_block(*nextBlock);
 				}
 			}
 
 			// 방향키를 누르지 않았을 때, 블록이 밑으로 내려옴
 			if (i % stage_data[level].speed == 0)
 			{
+				board.removeBlock(*curBlock);
 				curBlock->moveDown();
-				if (board.canPlace(*curBlock))
-				{
-					// 이전 상태 지우고 다시 아래로 이동
+				if (!board.canPlace(*curBlock)) {
 					curBlock->moveUp();
-					board.removeBlock(*curBlock);
-					board.showBoard();
-					curBlock->moveDown();
-					board.place(*curBlock);
-					system("cls");
-					board.showBoard();
-					show_gamestat();
 				}
-
+				board.place(*curBlock);
+				gotoxy(0, 0);
+				board.showBoard();
+				show_gamestat();
 			}
 
 			// 클리어한 line 확인
