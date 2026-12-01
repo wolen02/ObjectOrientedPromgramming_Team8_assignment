@@ -15,22 +15,52 @@
 #define KEY_DOWN		0x50
 using namespace std;
 
+// [커서 숨기기] 콘솔 커서(깜빡이는 _)를 보이거나 숨긴다
+static void setCursorVisible(bool visible)
+{
+	CONSOLE_CURSOR_INFO ci;
+	GetConsoleCursorInfo(GetStdHandle(STD_OUTPUT_HANDLE), &ci);
+	ci.bVisible = visible ? TRUE : FALSE;
+	SetConsoleCursorInfo(GetStdHandle(STD_OUTPUT_HANDLE), &ci);
+}
+
 GameManager::GameManager()
 	: score(0), level(0), is_gameover(0), lines(0), ab_x(5), ab_y(1)
 {
 	// 난수 설정
 	srand((unsigned)time(NULL));
 
+	// [색표 변경] 콘솔 16색에 없는 색을, 안 쓰는 번호에 덮어써서 만든다
+	//  (콘솔 색표를 바꾸는 Windows 함수. 지원 안 하는 터미널이면 원래 색으로 보임)
+	//   5번(어두운 보라) -> 주황 : 당근
+	//  13번(보라)       -> 연분홍: 봄 울타리
+	//   1번(어두운 파랑) -> 낙엽 갈색: 가을 울타리
+	{
+		HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+		CONSOLE_SCREEN_BUFFER_INFOEX info = {};
+		info.cbSize = sizeof(info);
+		if (GetConsoleScreenBufferInfoEx(h, &info)) {
+			info.ColorTable[5] = RGB(255, 140, 0);    // 주황
+			info.ColorTable[13] = RGB(255, 170, 200); // 연분홍
+			info.ColorTable[1] = RGB(170, 95, 40);    // 낙엽 갈색
+			info.srWindow.Right++;    // 이 함수는 창 크기를 1칸씩 줄이는 버그가 있어서 보정
+			info.srWindow.Bottom++;
+			SetConsoleScreenBufferInfoEx(h, &info);
+		}
+	}
+
+	// [커서 숨기기] 화면을 다시 그릴 때마다 커서가 깜빡이는 것 방지
+	setCursorVisible(false);
+
 	// Board는 멤버 생성 시 자동 초기화됨 (unique_ptr 때문에 대입 불가)
 
 	// Stage 정보 저장.
-	stage_data[0] = { 40, 20, 20 };
-	stage_data[1] = { 38, 18, 20 };
-	stage_data[2] = { 35, 18, 20 };
-	stage_data[3] = { 30, 17, 20 };
+	stage_data[0] = { 40, 20, 1 };
+	stage_data[1] = { 38, 18, 1 };
+	stage_data[2] = { 35, 18, 1 };
+	stage_data[3] = { 30, 17, 1 };
 
 }
-
 GameManager::~GameManager()
 {
 }
@@ -88,26 +118,38 @@ bool GameManager::moveDownOne()
 	// 6. 현재 블록은 착지했으므로 고정된 상태
 	// 완성된 줄 삭제
 	// [스토리] 착지 직전 진행도를 저장해 실제 변경 시에만 화면 갱신
+	// [수확 기록] 이 작물이 밭에 자리 잡았으니 종류별 개수 +1 (getShape: 다형성, 작물 아니면 -1)
+	int kind = curBlock->getShape();
+	if (kind >= 0 && kind < 7) planted[kind]++;
+
 	int oldLevel = level;
-	int oldHarvest = lines / 5;
 	int cleared = board.checkFullLine();
+	int pestCleared = board.pestLineCleared();   // [아버지 한마디]
 
 	lines += cleared;
 
 	// [추가] 해충이 포함된 줄은 점수 없음 (줄 수는 그대로 계산)
-	int scoringLines = cleared - board.pestLineCleared();
+	int scoringLines = cleared - pestCleared;
 	for (int k = 0; k < scoringLines; k++)
 	{
 		score += 100 + level * 10 + rand() % 10;
 	}
 
 	// [추가] 블록 착지 때마다 기존 해충 턴을 진행시키고 번짐 처리
-	board.spreadPsets();
+	int spread = board.spreadPsets();
 
 	// [추가] 스테이지별 확률(10/15/20/25%)로 고정된 작물에 해충 생성
 	const int pestRate[4] = { 10, 15, 20, 25 };
+	bool newPest = false;
 	if (rand() % 100 < pestRate[level])
-		board.spawnPest();
+		newPest = board.spawnPest();
+
+	// [아버지 한마디] 이번 착지에서 일어난 일 중 가장 중요한 것 하나만 말한다
+	if (pestCleared > 0)      story.showFatherTalk(FatherEvent::PestLine, level);
+	else if (cleared >= 3)    story.showFatherTalk(FatherEvent::BigHarvest, level);
+	else if (cleared > 0)     story.showFatherTalk(FatherEvent::Harvest, level);
+	else if (spread > 0)      story.showFatherTalk(FatherEvent::PestSpread, level);
+	else if (newPest)         story.showFatherTalk(FatherEvent::PestAppear, level);
 
 	// 7. 스테이지 변경
 	if (lines >= stage_data[level].clear_line)
@@ -121,7 +163,6 @@ bool GameManager::moveDownOne()
 		{
 			// [스토리] 마지막(4단계) 수확 완료 시 엔딩 진입
 			is_win = true;
-			story.showFarmField(level, stage_data[level].clear_line);
 			return false;
 		}
 	}
@@ -130,14 +171,10 @@ bool GameManager::moveDownOne()
 	if (oldLevel != level)
 	{
 		board.spawnStones(2 + level);
-		// [스토리] 스테이지 변경 시 새 이야기와 수확 현황 출력
+		// [스토리] 스테이지 변경 시 새 이야기 출력
 		story.showStory(level);
-		story.showFarmField(level, lines);
-	}
-	else if (oldHarvest != lines / 5)
-	{
-		// [스토리] 5줄 수확할 때마다 수확 현황 갱신
-		story.showFarmField(level, lines);
+		// [아버지 한마디] 수확 현황 대신 계절이 바뀌었다는 대사
+		story.showFatherTalk(FatherEvent::NextSeason, level);
 	}
 
 	// 8. 다음 블록을 현재 블록으로 변경
@@ -164,13 +201,16 @@ void GameManager::redraw()
 	gotoxy(0, 0);
 
 	// 현재 보드 상태 출력
-	board.showBoard();
+	board.showBoard(level);   // [계절 테마] 스테이지(0~3)에 맞는 계절로 그림
 
 	// 다음 블록 출력
 	show_next_block(*nextBlock);
 
 	// 점수와 스테이지 출력
 	show_gamestat();
+
+	// [수확 기록] 작물별 심은 개수
+	show_planted();
 
 	// 커서를 화면 바깥쪽으로 이동
 	gotoxy(77, 23);
@@ -188,6 +228,7 @@ int GameManager::init()
 		board.initBoard();
 
 		score = 0;
+		for (int k = 0; k < 7; k++) planted[k] = 0;   // [수확 기록] 새 게임이면 기록도 처음부터
 		lines = 0;
 		is_gameover = 0;
 		is_win = false;  // [스토리] 새 게임에서는 승리 상태 초기화
@@ -216,7 +257,8 @@ int GameManager::init()
 		redraw();
 		// [스토리] 게임 시작 시 선택된 단계 이야기와 수확 현황 출력
 		story.showStory(level);
-		story.showFarmField(level, lines);
+		// [아버지 한마디] 수확 현황 그림 대신 아버지 대사 + 작물 기록
+		story.showFatherTalk(FatherEvent::Start, level);
 
 		// 4. 게임 진행
 		for (int tick = 1; ; tick++)
@@ -460,7 +502,13 @@ int GameManager::show_cur_block(Block& b, int x, int y)
 int GameManager::show_next_block(Block& b)
 {
 	int i, j;
-	SetColor((level + 1) % 6 + 1);
+	// [밭 테마] 다음 블록 상자 = 갈색 울타리 + 제목
+	SetColor(GREEN);
+	gotoxy(47, 0);
+	printf("[ 다음 작물 ]");
+	// [계절 테마] 상자 색 = 그 계절 울타리 색 (겨울 하양, 봄 분홍, 여름 초록, 가을 낙엽색)
+	static const int boxColor[4] = { WHITE, VOILET, DARK_SKY_BLUE, DARK_BLUE };   // 13=연분홍, 1=낙엽 갈색 (색표 변경)
+	SetColor(boxColor[level]);
 	for (i = 1;i < 7;i++)
 	{
 		gotoxy(47, i);
@@ -504,27 +552,65 @@ int GameManager::show_gameover()
 
 int GameManager::show_gamestat()
 {
-	static int printed_text = 0;
-	SetColor(GRAY);
-	if (printed_text == 0)
-	{
-		gotoxy(47, 7);
-		printf("STAGE");
+	// [밭 테마] STAGE/SCORE/LINES -> 계절/수확한 돈/남은 수확
+	static const char* season[4] = { "겨울", "봄", "여름", "가을" };   // [계절 테마] 스테이지 1~4
 
-		gotoxy(47, 9);
-		printf("SCORE");
-
-		gotoxy(47, 12);
-		printf("LINES");
-
-	}
+	SetColor(GREEN);
 	gotoxy(47, 8);
-	printf("%10d", level + 1);
-	gotoxy(47, 10);
-	printf("%10d", score);
-	gotoxy(47, 13);
-	printf("%10d", stage_data[level].clear_line - lines);
+	printf("계절");
+	SetColor(WHITE);
+	gotoxy(47, 9);
+	printf("  %d단계 %-6s", level + 1, season[level]);
+
+	SetColor(YELLOW);
+	gotoxy(47, 11);
+	printf("수확한 돈");
+	SetColor(WHITE);
+	gotoxy(47, 12);
+	printf("%8d원", score);
+
+	// [점수제 화면] 클리어 조건이 줄 수 -> 점수(돈)로 바뀌어서 "남은 수확(줄)" 대신 "목표 금액"
+	//  ※ 목표 금액은 stageGoal() 한 곳에서만 가져온다. 점수제 기준이 정해지면 stageGoal() 만 바꾸면 됨
+	int remain = stageGoal() - score;
+	if (remain < 0) remain = 0;
+	SetColor(DARK_YELLOW);
+	gotoxy(47, 14);
+	printf("목표까지");
+	SetColor(WHITE);
+	gotoxy(47, 15);
+	printf("%8d원", remain);
+
+	SetColor(GRAY);
 	return 0;
+}
+
+// [점수제 화면] 이번 단계의 목표 금액
+//  [임시] 지금은 "클리어 줄 수 x 100원" 으로 계산해 둠. 팀에서 점수 기준을 정하면 이 함수만 바꾸면 된다
+int GameManager::stageGoal() const
+{
+	return stage_data[level].clear_line * 100;
+}
+
+// [수확 기록] 오른쪽 아래(x=62~)에 작물 종류별로 밭에 심은 개수와 수확한 돈
+void GameManager::show_planted()
+{
+	SetColor(YELLOW);
+	gotoxy(62, 14);
+	printf("========== 우리 밭 작물 기록 ==========");
+
+	for (int k = 0; k < 7; k++)
+	{
+		CropBlock crop(k);              // 이름과 색은 작물 객체가 알고 있음
+		int x = 64 + (k % 2) * 20;      // 2줄로 나눠서 (왼쪽/오른쪽)
+		int y = 16 + k / 2;
+		gotoxy(x, y);
+		SetColor(crop.color());
+		printf("■ ");
+		SetColor(GRAY);
+		printf("%-6s %3d개", crop.name().c_str(), planted[k]);
+	}
+
+	SetColor(GRAY);
 }
 
 int GameManager::input_data()
@@ -555,12 +641,16 @@ int GameManager::input_data()
 
 	// [스토리] 조작법과 함께 농부의 시작 이야기 출력
 	story.showIntro();
+	// [밭 도감] 게임 시작 전에 기호 설명 (조작키 상자 아래)
+	story.showLegend(10, 16);
 
 	while (i < 1 || i>4)
 	{
 		gotoxy(10, 3);
 		printf("Select Start level[1-4]:       \b\b\b\b\b\b\b");
+		setCursorVisible(true);    // [커서 숨기기] 숫자 입력할 때만 커서 보이기
 		scanf_s("%d", &i);
+		setCursorVisible(false);
 	}
 
 

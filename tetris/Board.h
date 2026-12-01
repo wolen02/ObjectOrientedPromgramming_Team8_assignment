@@ -10,6 +10,8 @@ private:
 
     // [추가] 특수 블록만 소유 (일반 작물은 total_block에 저장)
     std::unique_ptr<Block> stuck[height][width];
+    // [작물 색] 칸마다 놓인 작물의 색 (place 할 때 b.color() 저장, 0 이면 계절 기본 작물 색)
+    int colors[height][width];
     int pestLines = 0;
 
     // [추가] 줄 삭제 시 돌은 고정, 작물/해충만 아래로 이동
@@ -18,7 +20,8 @@ private:
 public:
     Board();
     void initBoard();  // 보드를 처음 상태로 만들어
-    void showBoard() const;  // 현재 보드를 화면에 보여준다.
+    // [계절 테마] season: 0 겨울, 1 봄, 2 여름, 3 가을 (= 스테이지 1~4). 계절마다 밭 색이 바뀐다
+    void showBoard(int season = 0) const;  // 현재 보드를 화면에 보여준다.
 
 
     int checkFullLine();  // 가득 찬 줄을 지우고, 지운 줄의 수를 돌려준다

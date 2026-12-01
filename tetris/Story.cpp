@@ -69,21 +69,21 @@ void Story::showIntro()
     gotoxy(85, 7);
     cout << "    .--------.";
     gotoxy(85, 8);
-    cout << "   /__________\\";
+    cout << "   [__________]";
     gotoxy(85, 9);
     cout << "     | o  o |┬┬┬┬┬";
     gotoxy(85, 10);
     cout << "     |  __  |└─┼─┘";
     gotoxy(85, 11);
-    cout << "      \\____/   |";
+    cout << "      `____'   |";
     gotoxy(85, 12);
     cout << "     --|  |----|";
     gotoxy(85, 13);
     cout << "       |__|    |";
     gotoxy(85, 14);
-    cout << "       /  \\    |";
+    cout << "       |  |    |";
     gotoxy(85, 15);
-    cout << "      /    \\   |";
+    cout << "      _|  |_   |";
 
     SetColor(GRAY);
 }
@@ -171,13 +171,13 @@ void Story::showFarmField(int level, int lines)
                 SetColor(10);
 
                 gotoxy(x, y);
-                cout << " \\|/ ";
+                cout << " `|' ";
 
                 gotoxy(x, y + 1);
                 cout << "  |  ";
 
                 gotoxy(x, y + 2);
-                cout << " / \\ ";
+                cout << " _|_ ";
             }
         }
     }
@@ -199,21 +199,21 @@ void Story::showEnding()
     gotoxy(47, 6);
     cout << "    .--------.";
     gotoxy(47, 7);
-    cout << "   /__________\\";
+    cout << "   [__________]";
     gotoxy(47, 8);
     cout << "     | ^  ^ |";
     gotoxy(47, 9);
-    cout << "     | \\__/ |";
+    cout << "     | `--' |";
     gotoxy(47, 10);
-    cout << "      \\____/";
+    cout << "      `____'";
     gotoxy(47, 11);
     cout << "   ----|  |----";
     gotoxy(47, 12);
     cout << "       |__|";
     gotoxy(47, 13);
-    cout << "       /  \\";
+    cout << "       |  |";
     gotoxy(47, 14);
-    cout << "      /    \\";
+    cout << "      _|  |_";
 
     SetColor(WHITE);
 
@@ -221,5 +221,102 @@ void Story::showEnding()
     cout << "모든 수확을 완료했습니다!";
 
     SetColor(GRAY);
+    cout << flush;
+}
+
+
+// ===================== [아버지 한마디] =====================
+// 오른쪽 아래(x=62~, y=8~21)에 아버지 대사와 밭 도감을 출력한다.
+// (원래 수확 현황 그림 자리. 남은 줄 수는 왼쪽 "남은 수확"에 이미 나온다)
+
+void Story::showFatherTalk(FatherEvent e, int level)
+{
+    // 계절 이름 (스테이지 1~4 = 겨울, 봄, 여름, 가을)
+    static const char* season[4] = { "겨울", "봄", "여름", "가을" };
+    if (level < 0 || level > 3) level = 0;
+
+    string line1, line2;
+    switch (e) {
+    case FatherEvent::Start:
+        line1 = "\"이 땅을 물려받고 싶다면";
+        line2 = " 농사 실력부터 보여 봐라.\"";
+        break;
+    case FatherEvent::Harvest:
+        line1 = "\"음, 제법 수확했구나.";
+        line2 = " 목표 금액까지 힘내거라.\"";
+        break;
+    case FatherEvent::BigHarvest:
+        line1 = "\"오! 한 번에 이렇게 많이?";
+        line2 = " 이제 좀 농부 같구나!\"";
+        break;
+    case FatherEvent::PestLine:
+        line1 = "\"해충이 먹은 작물은";
+        line2 = " 팔 수가 없단다...\"";
+        break;
+    case FatherEvent::PestAppear:
+        line1 = "\"해충이 생겼다!";
+        line2 = " 번지기 전에 빨리 수확해라!\"";
+        break;
+    case FatherEvent::PestSpread:
+        line1 = "\"해충이 옆 작물로 번졌어!";
+        line2 = " 서둘러라!\"";
+        break;
+    case FatherEvent::NextSeason:
+        line1 = string("\"") + season[level] + "이 왔구나.";
+        line2 = " 이번 계절도 잘 해내 보거라.\"";
+        break;
+    }
+
+    SetColor(YELLOW);
+    gotoxy(62, 8);
+    cout << "========== 아버지의 한마디 ==========";
+
+    // 이전 대사 지우고 새 대사
+    SetColor(WHITE);
+    gotoxy(62, 10);
+    cout << string(46, ' ');
+    gotoxy(62, 10);
+    cout << line1;
+    gotoxy(62, 11);
+    cout << string(46, ' ');
+    gotoxy(62, 11);
+    cout << line2;
+
+    SetColor(GRAY);
+    cout << flush;
+}
+
+void Story::showLegend(int x, int y)
+{
+    // [밭 도감] 게임 시작 전(단계 선택 화면)에 보여 주는 기호 설명
+    //  인트로 글(x=45~)과 겹치지 않게 한 줄을 30칸 안쪽으로 짧게
+    SetColor(YELLOW);
+    gotoxy(x, y);
+    cout << "========= 밭 도감 =========";
+
+    SetColor(GREEN);
+    gotoxy(x, y + 2);
+    cout << "■";
+    SetColor(GRAY);
+    cout << " 작물 : 한 줄 채우면 수확(+돈)";
+
+    SetColor(8);   // [돌 색] 어두운 회색 (StoneBlock::color 와 같게)
+    gotoxy(x, y + 3);
+    cout << "●";
+    SetColor(GRAY);
+    cout << " 돌   : 2번 수확해야 깨짐";
+
+    SetColor(8);   // 어두운 회색
+    gotoxy(x, y + 4);
+    cout << "◎";
+    SetColor(GRAY);
+    cout << " 금간 돌 : 한 번 더 수확";
+
+    SetColor(11);   // [작물 색] 해충 = 하늘색 (PestBlock::color 와 같게)
+    gotoxy(x, y + 5);
+    cout << "※";
+    SetColor(GRAY);
+    cout << " 해충 : 돈 0원, 옆으로 번짐";
+
     cout << flush;
 }

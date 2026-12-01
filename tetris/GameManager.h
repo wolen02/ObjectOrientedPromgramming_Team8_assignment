@@ -19,6 +19,7 @@ private:
 	int is_gameover;
 	bool is_win = false;  // [스토리] 마지막 단계 클리어 여부
 	int lines;
+	int planted[7] = {};  // [수확 기록] 작물 종류(모양 0~6)별로 밭에 심은 개수
 	int ab_x;
 	int ab_y;
 	// 보드는 불러오면 알아서 초기화 되게 보드에서 만들기. 나는 그냥 사용만.
@@ -67,6 +68,8 @@ public:
 	int show_next_block(Block& b);
 	int show_gameover();
 	int show_gamestat();
+	void show_planted();
+	int stageGoal() const;  // [점수제 화면] 이번 단계 목표 금액 (기준이 정해지면 여기만 바꾸기)  // [수확 기록] 오른쪽 아래에 작물별로 심은 개수 출력
 	int input_data();
 	int show_cur_block(Block& b, int x, int y);
 };
