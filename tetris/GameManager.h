@@ -11,15 +11,16 @@ private:
 	struct Stage {
 		int speed;
 		int stick_rate;
-		int clear_line;
+		int clear_score;
 	};
 	Stage stage_data[4];
 	int score;
+	int stageStartScore = 0;  // 현재 스테이지 시작 시점의 누적 기준 점수, 이 점수가 게임의 클리어 점수와 같으면 다음 스테이지로
 	int level;
 	int is_gameover;
 	bool is_win = false;  // [스토리] 마지막 단계 클리어 여부
 	int lines;
-	int planted[7] = {};  // [수확 기록] 작물 종류(모양 0~6)별로 밭에 심은 개수
+	int planted[7] = {};  // [작물 기록] 착지한 작물 7종의 누적 개수
 	int ab_x;
 	int ab_y;
 	// 보드는 불러오면 알아서 초기화 되게 보드에서 만들기. 나는 그냥 사용만.
@@ -68,8 +69,7 @@ public:
 	int show_next_block(Block& b);
 	int show_gameover();
 	int show_gamestat();
-	void show_planted();
-	int stageGoal() const;  // [점수제 화면] 이번 단계 목표 금액 (기준이 정해지면 여기만 바꾸기)  // [수확 기록] 오른쪽 아래에 작물별로 심은 개수 출력
+	void show_planted();  // [작물 기록] 종류별 누적 개수와 작물 고유색 출력
 	int input_data();
 	int show_cur_block(Block& b, int x, int y);
 };
