@@ -3,7 +3,10 @@
 #include <windows.h>
 // 콘솔에서 키보드가 눌린 상태인지 확인하는 _kbhit()함수 포함하는 헤더
 #include<conio.h>
-#include"Stage.h"
+#include"CropBlock.h"
+#include <cstdlib>
+#include <ctime>
+#include <utility>
 
 #define EXT_KEY			0xffffffe0	//확장키 인식값 
 #define KEY_LEFT		0x4b
@@ -13,37 +16,18 @@
 using namespace std;
 
 GameManager::GameManager()
-	:level(0), lines(0), ab_x(5), ab_y(1),is_gameover(0), block_angle(0), score(0)
+	: score(0), level(0), is_gameover(0), lines(0), ab_x(5), ab_y(1)
 {
 	// 난수 설정
 	srand((unsigned)time(NULL));
 
-	// 여기부터
-	int i, j;
-
-	for (i = 0;i < 20;i++)
-	{
-		for (j = 0;j < 14;j++)
-		{
-			if ((j == 0) || (j == 13))
-			{
-				total_block[i][j] = 1;
-			}
-			else {
-				total_block[i][j] = 0;
-			}
-		}
-	}
-
-	for (j = 0;j < 14;j++)			//화면의 제일 밑의 줄은 1로 채운다.
-		total_block[20][j] = 1;
-
-	// 여기까지는 board에서 초기화 해야할 부분 나중에 지우자.
+	// Board는 멤버 생성 시 자동 초기화됨 (unique_ptr 때문에 대입 불가)
 
 	// Stage 정보 저장.
-	for (int i = 0; i < size(stage_data); i++) {
-		stage_data[i] = Stage((40-10*i), (20 - 3 * i), 20);
-	}
+	stage_data[0] = { 40, 20, 10 };
+	stage_data[1] = { 38, 18, 2500 };
+	stage_data[2] = { 35, 18, 3000 };
+	stage_data[3] = { 30, 17, 3500 };
 
 }
 
@@ -51,130 +35,395 @@ GameManager::~GameManager()
 {
 }
 
-int GameManager::init()
+unique_ptr<CropBlock> GameManager::makeNewBlock()
 {
-	// 시작하면 start 화면이 보여야함.
-	show_logo();
+	int rate = rand() % 100;
+	int shape;
 
-	// 무한 반복 실행
-	while (1)
+	if (rate <= stage_data[level].stick_rate)
+		shape = 0;
+	else
+		shape = rand() % 6 + 1;
+
+	return std::make_unique<CropBlock>(shape);
+}
+
+bool GameManager::moveDownOne()
+{
+	// 1. 현재 위치의 블록을 보드에서 삭제
+	if (board.removeBlock(*curBlock) != 0)
 	{
-		// input_data() 기능은 잘 모르겠음
-		input_data();
-		// 비어있는 보드 보여주기
-		show_total_block();
+		is_gameover = 1;
+		return false;
+	}
 
-		// 현재 블록과 다음에 올 블록 미리 생성하기
-		block_shape = make_new_block();
-		next_block_shape = make_new_block();
-		// 오른쪽 위에 다음에 올 블록 표시
-		show_next_block(next_block_shape);
-		
-		// 블록 내려오기
-		block_start(block_shape, &block_angle, &block_x, &block_y);
+	// 2. 한 칸 아래로 이동 시도
+	curBlock->moveDown();
 
-		// 현재 게임 상태를 불러오는 것 같은데, 왜 이렇게 구현했는 지 이해가 안 됨.
-		show_gamestat();
+	// 3. 이동할 수 있다면 새 위치에 저장
+	if (board.canPlace(*curBlock))
+	{
+		if (board.place(*curBlock) != 0)
+			is_gameover = 1;
 
+		return !is_gameover;
+	}
 
-		// 게임 시작
-		int i;
-		for (i = 1;1;i++)
+	// 4. 이동할 수 없다면 이전 위치로 복구
+	curBlock->moveUp();
+
+	if (board.place(*curBlock) != 0)
+	{
+		is_gameover = 1;
+		return false;
+	}
+
+	// 5. 블록이 보드 위쪽에 걸친 상태면 게임 오버
+	if (curBlock->isAboveTop())
+	{
+		is_gameover = 1;
+		return false;
+	}
+
+	// 6. 현재 블록은 착지했으므로 고정된 상태
+	// 완성된 줄 삭제
+	// [스토리] 착지 직전 진행도를 저장해 실제 변경 시에만 화면 갱신
+	int oldLevel = level;
+	int oldHarvest = lines / 5;
+
+	// 교수님 원본 테트리스의 줄 삭제 효과
+	bool boardDrawn = false;
+
+	for (int y = 0; y < 20; y++)
+	{
+		bool isFull = true;
+
+		// 한 줄이 전부 채워졌는지 검사
+		for (int x = 1; x < 13; x++)
 		{
-			// 키보드 입력이 감지되면
-			if (_kbhit())
+			if (board.getCell(x, y) == 0)
 			{
-				// 입력된 키 확인하고
-				char keytemp = _getche();
-
-				// 확장키로 읽되
-				if (keytemp == EXT_KEY)
-				{
-					keytemp = _getche();
-					
-					// 방향키면 주어진 대로 움직이고
-					switch (keytemp)
-					{
-					case KEY_UP:		//회전하기
-
-						if (strike_check(block_shape, (block_angle + 1) % 4, block_x, block_y) == 0)
-						{
-							erase_cur_block(block_shape, block_angle, block_x, block_y);
-							block_angle = (block_angle + 1) % 4;
-							show_cur_block(block_shape, block_angle, block_x, block_y);
-						}
-						break;
-					case KEY_LEFT:		//왼쪽으로 이동
-						if (block_x > 1)
-						{
-							erase_cur_block(block_shape, block_angle, block_x, block_y);
-							block_x--;
-							if (strike_check(block_shape, block_angle, block_x, block_y) == 1)
-								block_x++;
-
-							show_cur_block(block_shape, block_angle, block_x, block_y);
-						}
-						break;
-					case KEY_RIGHT:		//오른쪽으로 이동
-
-						if (block_x < 14)
-						{
-							erase_cur_block(block_shape, block_angle, block_x, block_y);
-							block_x++;
-							if (strike_check(block_shape, block_angle, block_x, block_y) == 1)
-								block_x--;
-							show_cur_block(block_shape, block_angle, block_x, block_y);
-						}
-						break;
-					case KEY_DOWN:		//아래로 이동
-						is_gameover = move_block(&block_shape, &block_angle, &block_x, &block_y, &next_block_shape);
-						show_cur_block(block_shape, block_angle, block_x, block_y);
-						break;
-					}
-				}
-				
-				// 입력 키가 스페이스 바면
-				if (keytemp == 32)
-				{
-					while (is_gameover == 0)
-					{
-						// move_block은 충돌이 일어났을 때 game over면 return 1
-						// 충돌이 일어났지만 문제없다면 return 2
-						// 충돌이 일어나지 않았다면 return 0
-						is_gameover = move_block(&block_shape, &block_angle, &block_x, &block_y, &next_block_shape);
-					}
-					show_cur_block(block_shape, block_angle, block_x, block_y);
-				}
-			}
-
-			// 방향키를 누르지 않았을 때, 블록이 밑으로 내려옴
-			if (i % stage_data[level].getSpeed() == 0)
-			{
-				is_gameover = move_block(&block_shape, &block_angle, &block_x, &block_y, &next_block_shape);
-
-				show_cur_block(block_shape, block_angle, block_x, block_y);
-			}
-
-			if (stage_data[level].getClear_line() == lines)	//클리어 스테이지
-			{
-				level++;
-				lines = 0;
-			}
-			if (is_gameover == 1)
-			{
-				show_gameover();
-				SetColor(GRAY);
+				isFull = false;
 				break;
 			}
-
-			gotoxy(77, 23);
-			Sleep(15);
-			gotoxy(77, 23);
 		}
-		init();
+
+		if (!isFull)
+			continue;
+
+		// 착지한 블록까지 화면에 먼저 출력
+		if (!boardDrawn)
+		{
+			gotoxy(0, 0);
+			board.showBoard();
+			boardDrawn = true;
+		}
+
+		SetColor(WHITE);
+
+		// 1. 왼쪽부터 파란색 □ 출력
+		for (int x = 1; x < 13; x++)
+		{
+			gotoxy(18 + x * 2, y + 2);
+			printf("□");
+			fflush(stdout);
+			Sleep(10);
+		}
+
+		// 2. 왼쪽부터 공백으로 삭제
+		for (int x = 1; x < 13; x++)
+		{
+			gotoxy(18 + x * 2, y + 2);
+			printf("  ");
+			fflush(stdout);
+			Sleep(10);
+		}
 	}
+
+	SetColor(GRAY);
+
+	// 3. 애니메이션 종료 후 실제 보드 데이터 삭제
+	int cleared = board.checkFullLine();
+
+	// [추가] 해충이 포함된 줄은 점수 없음 (줄 수는 그대로 계산)
+	int scoringLines = cleared - board.pestLineCleared();
+	for (int k = 0; k < scoringLines; k++)
+	{
+		score += 100 + level * 10 + rand() % 10;
+	}
+	// 현재 스테이지에서 획득한 점수
+	int earnedScore = score - stageStartScore;
+
+	// Story 진행도: 0~20
+	lines = earnedScore * 20 / stage_data[level].clear_score;
+
+	if (lines > 20)
+		lines = 20;
+
+	// [추가] 블록 착지 때마다 기존 해충 턴을 진행시키고 번짐 처리
+	board.spreadPsets();
+
+	// [추가] 스테이지별 확률(10/15/20/25%)로 고정된 작물에 해충 생성
+	const int pestRate[4] = { 10, 15, 20, 25 };
+	if (rand() % 100 < pestRate[level])
+		board.spawnPest();
+
+	// 7. 점수 기반 스테이지 변경
+	if (score - stageStartScore >= stage_data[level].clear_score)
+	{
+		if (level < 3)
+		{
+			// 클리어한 목표 점수만큼 기준점 이동
+			stageStartScore += stage_data[level].clear_score;
+
+			level++;
+
+			// 새 스테이지의 수확 진행도 계산
+			lines = (score - stageStartScore) * 20
+				/ stage_data[level].clear_score;
+
+			if (lines > 20)
+				lines = 20;
+		}
+		else
+		{
+			is_win = true;
+			story.showFarmField(level, 20);
+			return false;
+		}
+	}
+
+	// [추가] 다음 스테이지 진입 시 새 돌을 빈칸에 생성
+	if (oldLevel != level)
+	{
+		board.spawnStones(2 + level);
+		// [스토리] 스테이지 변경 시 새 이야기와 수확 현황 출력
+		story.showStory(level);
+		story.showFarmField(level, lines);
+	}
+	else if (oldHarvest != lines / 5)
+	{
+		// [스토리] 5줄 수확할 때마다 수확 현황 갱신
+		story.showFarmField(level, lines);
+	}
+
+	// 8. 다음 블록을 현재 블록으로 변경
+	curBlock = std::move(nextBlock);
+	curBlock->resetPosition();
+
+	// 새로운 다음 블록 생성
+	nextBlock = makeNewBlock();
+
+	// 9. 새 블록을 보드에 배치
+	if (!board.canPlace(*curBlock) ||
+		board.place(*curBlock) != 0)
+	{
+		is_gameover = 1;
+	}
+
+	// 이동이 아닌 착지 및 블록 교체가 발생했음
+	return false;
+}
+
+void GameManager::redraw()
+{
+	// 콘솔 시작 위치로 커서 이동
+	gotoxy(0, 0);
+
+	// 현재 보드 상태 출력
+	board.showBoard();
+
+	// 다음 블록 출력
+	show_next_block(*nextBlock);
+
+	// 점수와 스테이지 출력
+	show_gamestat();
+
+	// 커서를 화면 바깥쪽으로 이동
+	gotoxy(77, 23);
+}
+
+int GameManager::init()
+{
+	// 최초 시작 화면
+	show_logo();
+
+	// 게임 재시작 반복
+	while (true)
+	{
+		// 1. 게임 데이터 초기화
+		board.initBoard();
+
+		score = 0;
+		stageStartScore = 0;
+		lines = 0;
+		is_gameover = 0;
+		is_win = false;  // [스토리] 새 게임에서는 승리 상태 초기화
+
+		// 2. 시작 스테이지 선택
+		input_data();
+
+		// [추가] 아래쪽 빈칸에 무작위 돌 배치
+		board.spawnStones(2 + level);
+
+
+
+		// 3. 첫 블록과 다음 블록 생성
+		curBlock = makeNewBlock();
+		nextBlock = makeNewBlock();
+
+		// 첫 블록을 보드에 저장
+		if (!board.canPlace(*curBlock) ||
+			board.place(*curBlock) != 0)
+		{
+			show_gameover();
+			continue;
+		}
+
+		// 최초 화면 출력
+		redraw();
+		// [스토리] 게임 시작 시 선택된 단계 이야기와 수확 현황 출력
+		story.showStory(level);
+		story.showFarmField(level, lines);
+
+		// 4. 게임 진행
+		for (int tick = 1; ; tick++)
+		{
+			bool changed = false;
+
+			// 키보드 입력 처리
+			if (_kbhit())
+			{
+				int keytemp = _getch();
+
+				// 확장키 확인
+				if (keytemp == 0 || keytemp == 224)
+				{
+					int direction = _getch();
+
+					switch (direction)
+					{
+					case KEY_UP: // 회전
+					{
+						if (board.removeBlock(*curBlock) != 0)
+						{
+							is_gameover = 1;
+							break;
+						}
+
+						curBlock->rotateCW();
+
+						if (!board.canPlace(*curBlock))
+							curBlock->rotateCCW();
+
+						if (board.place(*curBlock) != 0)
+							is_gameover = 1;
+
+						changed = true;
+						break;
+					}
+
+					case KEY_LEFT: // 왼쪽 이동
+					{
+						if (board.removeBlock(*curBlock) != 0)
+						{
+							is_gameover = 1;
+							break;
+						}
+
+						curBlock->moveLeft();
+
+						if (!board.canPlace(*curBlock))
+							curBlock->moveRight();
+
+						if (board.place(*curBlock) != 0)
+							is_gameover = 1;
+
+						changed = true;
+						break;
+					}
+
+					case KEY_RIGHT: // 오른쪽 이동
+					{
+						if (board.removeBlock(*curBlock) != 0)
+						{
+							is_gameover = 1;
+							break;
+						}
+
+						curBlock->moveRight();
+
+						if (!board.canPlace(*curBlock))
+							curBlock->moveLeft();
+
+						if (board.place(*curBlock) != 0)
+							is_gameover = 1;
+
+						changed = true;
+						break;
+					}
+
+					case KEY_DOWN: // 한 칸 하강
+					{
+						moveDownOne();
+						changed = true;
+						break;
+					}
+					}
+				}
+
+				// 스페이스바: 바닥까지 하강
+				else if (keytemp == ' ')
+				{
+					while (!is_gameover && !is_win && moveDownOne())
+					{
+						// 블록이 착지할 때까지 반복
+					}
+
+					changed = true;
+				}
+			}
+
+			// 게임 오버 확인
+			if (is_gameover || is_win)
+				break;
+
+			// 5. 자동 하강
+			if (tick % stage_data[level].speed == 0)
+			{
+				moveDownOne();
+				changed = true;
+			}
+
+			if (is_gameover || is_win)
+				break;
+
+			// 6. 화면이 변경되었을 때만 다시 출력
+			if (changed)
+			{
+				redraw();
+			}
+
+			Sleep(15);
+		}
+
+		// 7. [스토리] 마지막 단계 클리어와 게임 오버를 구분
+		if (is_win)
+		{
+			story.showEnding();
+			while (_kbhit()) _getch();  // 대기 중인 입력 비우기
+			_getch();                   // 아무 키를 누르면 새 게임으로
+			system("cls");
+		}
+		else
+		{
+			show_gameover();
+		}
+	}
+
 	return 0;
 }
+
 
 // 커서를 이동시키는 거임
 int GameManager::gotoxy(int x, int y)
@@ -224,10 +473,14 @@ int GameManager::show_logo()
 				gotoxy(18, 14 + j);
 				printf("                                                          ");
 			}
-			show_cur_block(rand() % 7, rand() % 4, 6, 14);
-			show_cur_block(rand() % 7, rand() % 4, 12, 14);
-			show_cur_block(rand() % 7, rand() % 4, 19, 14);
-			show_cur_block(rand() % 7, rand() % 4, 24, 14);
+			CropBlock tempBlock = CropBlock(rand() % 7);
+			show_cur_block(tempBlock, 6, 14);
+			tempBlock = CropBlock(rand() % 7);
+			show_cur_block(tempBlock, 12, 14);
+			tempBlock = CropBlock(rand() % 7);
+			show_cur_block(tempBlock, 19, 14);
+			tempBlock = CropBlock(rand() % 7);
+			show_cur_block(tempBlock, 24, 14);
 		}
 		if (_kbhit())
 			break;
@@ -240,112 +493,45 @@ int GameManager::show_logo()
 	return 0;
 }
 
-int GameManager::show_cur_block(int shape, int angle, int x, int y)
+int GameManager::show_cur_block(Block& b, int x, int y)
 {
-	int i, j;
+	// 블록 종류에 따른 색상
+	SetColor(b.color());
 
-	switch (shape)
+	for (int row = 0; row < Block::SIZE; row++)
 	{
-	case 0:
-		SetColor(RED);
-		break;
-	case 1:
-		SetColor(BLUE);
-		break;
-	case 2:
-		SetColor(SKY_BLUE);
-		break;
-	case 3:
-		SetColor(WHITE);
-		break;
-	case 4:
-		SetColor(YELLOW);
-		break;
-	case 5:
-		SetColor(VOILET);
-		break;
-	case 6:
-		SetColor(GREEN);
-		break;
-	}
-
-	for (i = 0;i < 4;i++)
-	{
-		for (j = 0;j < 4;j++)
+		for (int col = 0; col < Block::SIZE; col++)
 		{
-			if ((j + y) < 0)
+			if (!b.isFilled(row, col))
 				continue;
-			if (block[shape][angle][j][i] == 1)
-			{
-				gotoxy((i + x) * 2 + ab_x, j + y + ab_y);
-				printf("■");
-			}
+
+			// 화면 위에 있는 부분은 출력하지 않음
+			if (row + y < 0)
+				continue;
+
+			gotoxy(
+				(col + x) * 2 + ab_x,
+				row + y + ab_y
+			);
+
+			printf("%s", b.symbol());
 		}
 	}
-	SetColor(BLACK);
+
+	SetColor(GRAY);
 	gotoxy(77, 23);
-	return 0;
-}
 
-int GameManager::erase_cur_block(int shape, int angle, int x, int y)
-{
-	int i, j;
-	for (i = 0;i < 4;i++)
-	{
-		for (j = 0;j < 4;j++)
-		{
-			if (block[shape][angle][j][i] == 1)
-			{
-				gotoxy((i + x) * 2 + ab_x, j + y + ab_y);
-				printf("  ");
-				//break;
-
-			}
-		}
-	}
-	return 0;
-}
-
-int GameManager::show_total_block()
-{
-	int i, j;
-	SetColor(DARK_GRAY);
-	for (i = 0;i < 21;i++)
-	{
-		for (j = 0;j < 14;j++)
-		{
-			if (j == 0 || j == 13 || i == 20)		//레벨에 따라 외벽 색이 변함
-			{
-				SetColor((level % 6) + 1);
-
-			}
-			else {
-				SetColor(DARK_GRAY);
-			}
-			gotoxy((j * 2) + ab_x, i + ab_y);
-			if (total_block[i][j] == 1)
-			{
-				printf("■");
-			}
-			else {
-				printf("  ");
-			}
-
-		}
-	}
-	SetColor(BLACK);
-	gotoxy(77, 23);
 	return 0;
 }
 
 // 오른쪽 위에 다음에 올 블록 표시
-int GameManager::show_next_block(int shape)
+int GameManager::show_next_block(Block& b)
 {
 	int i, j;
 	SetColor((level + 1) % 6 + 1);
 	for (i = 1;i < 7;i++)
 	{
-		gotoxy(33, i);
+		gotoxy(47, i);
 		for (j = 0;j < 6;j++)
 		{
 			if (i == 1 || i == 6 || j == 0 || j == 5)
@@ -357,97 +543,8 @@ int GameManager::show_next_block(int shape)
 			}
 		}
 	}
-	show_cur_block(shape, 0, 15, 1);
-	return 0;
-}
-
-int GameManager::make_new_block()
-{
-	int shape;
-	int i;
-	i = rand() % 100;
-	if (i <= stage_data[level].getStick_rate())		//막대기 나올확률 계산
-		return 0;							//막대기 모양으로 리턴
-
-	shape = (rand() % 6) + 1;		//shape에는 1~6의 값이 들어감
-	show_next_block(shape);
-	return shape;
-}
-
-int GameManager::strike_check(int shape, int angle, int x, int y)
-{
-	int i, j;
-	int block_dat;
-
-	for (i = 0;i < 4;i++)
-	{
-		for (j = 0;j < 4;j++)
-		{
-			if (((x + j) == 0) || ((x + j) == 13))
-				block_dat = 1;
-			else
-				block_dat = total_block[y + i][x + j];
-
-
-			if ((block_dat == 1) && (block[shape][angle][i][j] == 1))	//좌측벽의 좌표를 빼기위함
-			{
-				return 1;
-			}
-		}
-	}
-	return 0;
-}
-
-int GameManager::merge_block(int shape, int angle, int x, int y)
-{
-	int i, j;
-	for (i = 0;i < 4;i++)
-	{
-		for (j = 0;j < 4;j++)
-		{
-			total_block[y + i][x + j] |= block[shape][angle][i][j];
-		}
-	}
-	check_full_line();
-	show_total_block();
-
-	return 0;
-}
-
-int GameManager::block_start(int shape, int* angle, int* x, int* y)
-{
-	*x = 5;
-	*y = -3;
-	*angle = 0;
-	return 0;
-}
-
-int GameManager::move_block(int* shape, int* angle, int* x, int* y, int* next_shape)
-{
-	erase_cur_block(*shape, *angle, *x, *y);
-
-	(*y)++;	//블럭을 한칸 아래로 내림
-	if (strike_check(*shape, *angle, *x, *y) == 1)
-	{
-		if (*y < 0)	//게임오버
-		{
-
-			return 1;
-		}
-		(*y)--;
-		merge_block(*shape, *angle, *x, *y);
-		*shape = *next_shape;
-		*next_shape = make_new_block();
-
-		block_start(*shape, angle, x, y);	//angle,x,y는 포인터임
-		show_next_block(*next_shape);
-		return 2;
-	}
-	return 0;
-}
-
-int GameManager::rotate_block(int shape, int* angle, int* x, int* y)
-{
+	// 15->20
+	show_cur_block(b, 22, 1);
 	return 0;
 }
 
@@ -479,22 +576,28 @@ int GameManager::show_gamestat()
 	SetColor(GRAY);
 	if (printed_text == 0)
 	{
-		gotoxy(35, 7);
+		gotoxy(47, 7);
 		printf("STAGE");
 
-		gotoxy(35, 9);
+		gotoxy(47, 9);
 		printf("SCORE");
 
-		gotoxy(35, 12);
-		printf("LINES");
+		gotoxy(47, 12);
+		printf("GOAL");
 
 	}
-	gotoxy(41, 7);
-	printf("%d", level + 1);
-	gotoxy(35, 10);
+	gotoxy(47, 8);
+	printf("%10d", level + 1);
+	gotoxy(47, 10);
 	printf("%10d", score);
-	gotoxy(35, 13);
-	printf("%10d", stage_data[level].getClear_line() - lines);
+	gotoxy(47, 13);
+	int goal = stage_data[level].clear_score
+		- (score - stageStartScore);
+
+	if (goal < 0)
+		goal = 0;
+
+	printf("%10d", goal);
 	return 0;
 }
 
@@ -524,7 +627,10 @@ int GameManager::input_data()
 	printf("┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛");
 
 
-	while (i < 1 || i>8)
+	// [스토리] 조작법과 함께 농부의 시작 이야기 출력
+	story.showIntro();
+
+	while (i < 1 || i>4)
 	{
 		gotoxy(10, 3);
 		printf("Select Start level[1-4]:       \b\b\b\b\b\b\b");
@@ -537,47 +643,6 @@ int GameManager::input_data()
 	return 0;
 }
 
-int GameManager::check_full_line()
-{
-	int i, j, k;
-	for (i = 0;i < 20;i++)
-	{
-		for (j = 1;j < 13;j++)
-		{
-			if (total_block[i][j] == 0)
-				break;
-		}
-		if (j == 13)	//한줄이 다 채워졌음
-		{
-			lines++;
-			show_total_block();
-			SetColor(BLUE);
-			gotoxy(1 * 2 + ab_x, i + ab_y);
-			for (j = 1;j < 13;j++)
-			{
-				printf("□");
-				Sleep(10);
-			}
-			gotoxy(1 * 2 + ab_x, i + ab_y);
-			for (j = 1;j < 13;j++)
-			{
-				printf("  ");
-				Sleep(10);
-			}
-
-			for (k = i;k > 0;k--)
-			{
-				for (j = 1;j < 13;j++)
-					total_block[k][j] = total_block[k - 1][j];
-			}
-			for (j = 1;j < 13;j++)
-				total_block[0][j] = 0;
-			score += 100 + (level * 10) + (rand() % 10);
-			show_gamestat();
-		}
-	}
-	return 0;
-}
 
 void GameManager::SetColor(int color)
 {
