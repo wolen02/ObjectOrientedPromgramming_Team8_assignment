@@ -17,7 +17,6 @@
 #define KEY_DOWN		0x50
 using namespace std;
 
-<<<<<<< HEAD
 // [커서 숨김] 화면을 다시 그릴 때 콘솔 커서가 깜빡이지 않도록 숨긴다. (입력받을 때만 보이게)
 static void setCursorVisible(bool visible)
 {
@@ -43,20 +42,15 @@ static int parseLevel(const char* line)
 	return (int)v;
 }
 
-=======
->>>>>>> 9aeeeb0dd51a526a82c610f789382b6c742e4e42
 GameManager::GameManager()
 	: score(0), level(0), is_gameover(0), lines(0), ab_x(5), ab_y(1)
 {
 	// 난수 설정
 	srand((unsigned)time(NULL));
 
-<<<<<<< HEAD
 	// [커서 숨김] 게임 내내 커서를 숨긴다 (단계 선택 입력 때만 잠깐 보임)
 	setCursorVisible(false);
 
-=======
->>>>>>> 9aeeeb0dd51a526a82c610f789382b6c742e4e42
 	// [디자인만] 팀원이 정의한 작물/계절 전용 색상 팔레트.
 	// 게임 규칙과 점수 계산에는 영향을 주지 않는다.
 	{
@@ -789,7 +783,6 @@ int GameManager::input_data()
 	while (i < 1 || i > 4)
 	{
 		gotoxy(10, 3);
-<<<<<<< HEAD
 		printf("Select Start level[1-4]: %-30s", "");   // 이전에 입력한 글자 지우기
 		gotoxy(35, 3);
 
@@ -814,10 +807,6 @@ int GameManager::input_data()
 			printf("1~4 사이의 숫자만 입력하세요!");
 			SetColor(GRAY);
 		}
-=======
-		printf("Select Start level[1-4]:       \b\b\b\b\b\b\b");
-		scanf_s("%d", &i);
->>>>>>> 9aeeeb0dd51a526a82c610f789382b6c742e4e42
 	}
 	setCursorVisible(false);
 
