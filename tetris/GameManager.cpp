@@ -70,10 +70,10 @@ GameManager::GameManager()
 	// Board는 멤버 생성 시 자동 초기화됨 (unique_ptr 때문에 대입 불가)
 
 	// Stage 정보 저장.
-	stage_data[0] = { 40, 20, 300 };
-	stage_data[1] = { 38, 18, 600 };
-	stage_data[2] = { 35, 18, 900 };
-	stage_data[3] = { 30, 17, 1200 };
+	stage_data[0] = { 40, 20, 10 };
+	stage_data[1] = { 38, 18, 50 };
+	stage_data[2] = { 35, 18, 100 };
+	stage_data[3] = { 30, 17, 200 };
 
 }
 
@@ -656,7 +656,7 @@ int GameManager::show_next_block(Block& b)
 		for (int j = 0; j < 6; ++j)
 		{
 			if (i == 1 || i == 6 || j == 0 || j == 5)
-				printf("■ ");
+				printf("■");
 			else
 				printf("  ");
 		}
