@@ -190,13 +190,27 @@ void Story::laptop(int x, int y) {
 }
 
 void Story::loanPaper() {
-    writeAt(21, 8, L"+------------------------------------------------------------------+", WHITE);
-    writeAt(21, 9, L"|                          FARM LOAN                               |", YELLOW);
-    writeAt(21, 10, L"+------------------------------------------------------------------+", WHITE);
-    writeAt(21, 12, L"|      토지 대출 상환 기간 : 30년                                   |", WHITE);
-    writeAt(21, 14, L"|      대출 이자          : 매달 빠짐없이 납부                       |", RED);
-    writeAt(21, 16, L"|      보증인             : 이 땅의 새 주인                          |", WHITE);
-    writeAt(21, 18, L"+------------------------------------------------------------------+", WHITE);
+    // 한글은 콘솔에서 두 칸을 차지하므로, 문장 뒤에 공백을 붙여
+    // 테두리를 정렬하면 오른쪽 변이 어긋난다. 테두리를 고정 좌표에 그린다.
+    constexpr int left = 21;
+    constexpr int right = 88;
+    const wstring border = L"+" + wstring(right - left - 1, L'-') + L"+";
+
+    writeAt(left, 8, border, WHITE);
+    writeAt(left, 10, border, WHITE);
+    writeAt(left, 18, border, WHITE);
+
+    // 가로 테두리 사이의 세로선도 x=left/right에 따로 출력한다.
+    for (int y = 9; y < 18; ++y) {
+        if (y == 10) continue;
+        writeAt(left, y, L"|", WHITE);
+        writeAt(right, y, L"|", WHITE);
+    }
+
+    writeAt(49, 9, L"FARM LOAN", YELLOW);
+    writeAt(27, 12, L"토지 대출 상환 기간 : 30년", WHITE);
+    writeAt(27, 14, L"대출 이자 : 매달 빠짐없이 납부", RED);
+    writeAt(27, 16, L"보증인 : 이 땅의 새 주인", WHITE);
 }
 
 void Story::animateThrownRocks() {
@@ -242,43 +256,54 @@ void Story::animateThrownRocks() {
 }
 
 void Story::animateBugs() {
-    // 구름처럼 보이는 별표 대신 실제 해충 기호(※)를 사용한다.
-    // 오른쪽에서 여러 마리의 벌레가 밭으로 몰려드는 장면.
-    for (int t = 0; t < 18; ++t) {
-        const int x = 103 - t * 3;
-        const int y = 10 + (t % 3);
-        writeAt(x, y, L"※", RED);
-        writeAt(x + 5, y + 2, L"※", RED);
-        writeAt(x - 5, y + 4, L"※", RED);
+    // 2단계 클리어/3단계 게임 오버 컷신에서 공통으로 사용한다.
+    // 캐릭터와 겹치지 않는 x=49~76의 중앙 통로로만 해충을 이동시킨다.
+    // (이전 코드는 x=103에서 시작해 오른쪽 농부의 얼굴을 덮어썼다.)
+    for (int t = 0; t < 20; ++t) {
+        const int bugA = 72 - t;
+        const int bugB = 68 - t;
+        const int bugC = 75 - t;
+
+        writeAt(bugA, 11, L"※", RED);
+        writeAt(bugB, 14, L"※", RED);
+        writeAt(bugC, 16, L"※", RED);
         Sleep(75);
-        // 한글 콘솔에서 ※는 두 칸 폭으로 출력되므로 공백 두 칸으로 지운다.
-        writeAt(x, y, L"  ");
-        writeAt(x + 5, y + 2, L"  ");
-        writeAt(x - 5, y + 4, L"  ");
+
+        // 현재 프레임의 해충만 지운다. 캐릭터가 있는 자리에는 쓰지 않는다.
+        writeAt(bugA, 11, L"  ", GRAY);
+        writeAt(bugB, 14, L"  ", GRAY);
+        writeAt(bugC, 16, L"  ", GRAY);
     }
-    writeAt(42, 10, L"※   ※   ※   ※", RED);
-    writeAt(46, 13, L"  ※   ※  ※   ※", RED);
-    writeAt(50, 16, L"※  ※   ※  ※", RED);
-    writeAt(63, 18, L"※  ※", RED);
+
+    // 중앙 밭에 모인 해충 떼. 얼굴/몸통, 헤더, 대사창과는 겹치지 않는다.
+    writeAt(51, 11, L"※   ※   ※   ※", RED);
+    writeAt(53, 14, L"※    ※   ※", RED);
+    writeAt(59, 16, L"※   ※", RED);
 }
 
 void Story::animateChaos() {
-    // 아래 돌은 굴러오고 위 벌레는 날아온다.
-    for (int t = 0; t < 20; ++t) {
-        int rockX = 92 - t * 3;
-        int bugX = 93 - t * 2;
-        int bugY = 10 + (t % 4);
-        writeAt(rockX, 19, L"(@@)", GRAY);
-        writeAt(bugX, bugY, L"* ** *", RED);
-        Sleep(72);
-        writeAt(rockX, 19, L"    ");
-        writeAt(bugX, bugY, L"      ");
+    // 마지막 단계: 돌 2개는 굴러오고, 해충 2마리는 날아온다.
+    // 중앙 통로(x=54~82)만 사용하므로 양쪽 사람의 얼굴과 몸은 지워지지 않는다.
+    // 효과 문구나 추가 텍스트 없이 장애물의 움직임만 보여 준다.
+    for (int t = 0; t < 19; ++t) {
+        const int rockA = 76 - t;       // 아래쪽 돌: 76 -> 58
+        const int rockB = 75 - t / 2;   // 위쪽 돌: 75 -> 66
+        const int bugA = 73 - t;        // 윗쪽 해충: 73 -> 55
+        const int bugB = 67 - t / 2;    // 아랫쪽 해충: 67 -> 58
+
+        writeAt(rockA, 18, L"(@@@@)", GRAY);
+        writeAt(rockB, 17, L"[@@@@]", WHITE);
+        writeAt(bugA, 11, L"※", RED);
+        writeAt(bugB, 14, L"※", RED);
+        Sleep(78);
+
+        if (t < 18) {
+            writeAt(rockA, 18, L"      ", GRAY);
+            writeAt(rockB, 17, L"      ", GRAY);
+            writeAt(bugA, 11, L"  ", GRAY);
+            writeAt(bugB, 14, L"  ", GRAY);
+        }
     }
-    writeAt(33, 19, L"[@@@@] [@@@@] [@@@@]", WHITE);
-    writeAt(37, 12, L"**  *  **  ***  *", RED);
-    writeAt(37, 15, L"* **  **  *", RED);
-    writeAt(30, 18, L"!!! 농장 대혼란 !!!", YELLOW);
-    Sleep(330);
 }
 
 void Story::playOpening() {
@@ -308,7 +333,9 @@ void Story::playStageStart(int level) {
         L"돌과 해충의 협공! 최후의 농사 시험"
     };
     header(L"STAGE START", title[level]);
-    writeAt(9, 7, scene[level], WHITE);
+    // 스테이지 설명은 구분선(y=6) 아래의 그림 영역이 아니라 헤더 내부(y=5)에 출력.
+    // 봄/여름의 꽃과 해가 y=8~11에 그려져도 제목과 겹치지 않는다.
+    writeAt(9, 5, scene[level], WHITE);
     farmland(level);
     farmer(16, 12, level == 0 ? 1 : 2);
     if (level == 1 || level == 3) writeAt(57, 18, L"[@@@@]      [@@@@]", GRAY);

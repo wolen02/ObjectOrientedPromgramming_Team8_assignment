@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <ctime>
 #include <utility>
+#include <cstdio>
+#include <cstring>
 
 #define EXT_KEY			0xffffffe0	//확장키 인식값 
 #define KEY_LEFT		0x4b
@@ -15,11 +17,39 @@
 #define KEY_DOWN		0x50
 using namespace std;
 
+// [커서 숨김] 화면을 다시 그릴 때 콘솔 커서가 깜빡이지 않도록 숨긴다. (입력받을 때만 보이게)
+static void setCursorVisible(bool visible)
+{
+	HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+	CONSOLE_CURSOR_INFO ci;
+	if (GetConsoleCursorInfo(h, &ci))
+	{
+		ci.bVisible = visible ? TRUE : FALSE;
+		SetConsoleCursorInfo(h, &ci);
+	}
+}
+
+// [입력 예외처리] 한 줄 문자열이 1~4 숫자 하나뿐이면 그 값을, 아니면 0을 돌려준다.
+// 예) "3" -> 3, " 2 " -> 2, "a" / "12" / "3a" / "" -> 0
+static int parseLevel(const char* line)
+{
+	char* end = nullptr;
+	long v = strtol(line, &end, 10);
+	if (end == line) return 0;                 // 숫자로 시작하지 않음
+	while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n') ++end;
+	if (*end != '\0') return 0;               // 숫자 뒤에 다른 글자가 붙음
+	if (v < 1 || v > 4) return 0;              // 범위 밖
+	return (int)v;
+}
+
 GameManager::GameManager()
 	: score(0), level(0), is_gameover(0), lines(0), ab_x(5), ab_y(1)
 {
 	// 난수 설정
 	srand((unsigned)time(NULL));
+
+	// [커서 숨김] 게임 내내 커서를 숨긴다 (단계 선택 입력 때만 잠깐 보임)
+	setCursorVisible(false);
 
 	// [디자인만] 팀원이 정의한 작물/계절 전용 색상 팔레트.
 	// 게임 규칙과 점수 계산에는 영향을 주지 않는다.
@@ -270,6 +300,9 @@ bool GameManager::moveDownOne()
 
 void GameManager::redraw()
 {
+	// [커서 숨김] 컷신/화면 크기 변경 뒤에도 커서가 다시 보이지 않게 매번 확인
+	setCursorVisible(false);
+
 	// 콘솔 시작 위치로 커서 이동
 	gotoxy(0, 0);
 
@@ -744,12 +777,38 @@ int GameManager::input_data()
 	// [밭 도감] 게임 시작 전에 기호 설명 (조작키 상자 아래)
 	story.showLegend(10, 16);
 
-	while (i < 1 || i>4)
+	// [입력 예외처리] 글자, 빈 입력, 범위 밖 숫자를 넣으면 경고를 띄우고 다시 입력받는다.
+	// (기존 scanf_s 는 글자를 넣으면 입력이 버퍼에 남아 무한 반복되었음)
+	setCursorVisible(true);   // [커서 숨김] 입력하는 동안만 커서 표시
+	while (i < 1 || i > 4)
 	{
 		gotoxy(10, 3);
-		printf("Select Start level[1-4]:       \b\b\b\b\b\b\b");
-		scanf_s("%d", &i);
+		printf("Select Start level[1-4]: %-30s", "");   // 이전에 입력한 글자 지우기
+		gotoxy(35, 3);
+
+		char line[64];
+		if (fgets(line, sizeof(line), stdin) == nullptr)
+		{
+			clearerr(stdin);   // Ctrl+Z 등으로 입력이 끝난 경우
+			continue;
+		}
+		// 64칸보다 길게 입력하면 남은 글자를 버린다
+		if (strchr(line, '\n') == nullptr)
+		{
+			int c;
+			while ((c = getchar()) != '\n' && c != EOF) {}
+		}
+
+		i = parseLevel(line);
+		if (i == 0)
+		{
+			SetColor(RED);
+			gotoxy(10, 5);
+			printf("1~4 사이의 숫자만 입력하세요!");
+			SetColor(GRAY);
+		}
 	}
+	setCursorVisible(false);
 
 
 	level = i - 1;
