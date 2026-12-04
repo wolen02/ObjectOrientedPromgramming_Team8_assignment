@@ -136,7 +136,7 @@ void Board::showBoard(int season) const {
             if (stuck[y][x]) cout << stuck[y][x]->symbol(); // [추가] 돌/해충 문자
             else if (cell == 2) cout << "P ";
             else if (cell == 3) cout << "R ";
-            else cout << "■";
+            else cout << "■ ";
         }
         cout << '\n';
     }

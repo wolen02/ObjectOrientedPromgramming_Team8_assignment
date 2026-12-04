@@ -20,7 +20,7 @@ int PestBlock::color() const {
 }
 
 const char* PestBlock::symbol() const {
-	return "※";
+	return "※ ";
 }
 
 bool PestBlock::LineCompleted()

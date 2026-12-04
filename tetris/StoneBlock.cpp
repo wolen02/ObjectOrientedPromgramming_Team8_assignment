@@ -22,7 +22,7 @@ int StoneBlock::color() const {
 }
 
 const char* StoneBlock::symbol() const {
-	return durability_ == MAX_DURABILITY ? "●" : "◎";
+	return durability_ == MAX_DURABILITY ? "● " : "◎ ";
 }
 
 bool StoneBlock::LineCompleted() {
